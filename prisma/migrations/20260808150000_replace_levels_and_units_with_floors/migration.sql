@@ -1,5 +1,6 @@
 -- Convert persisted plan JSON to the floor-only document model.
-UPDATE "Project"
+-- Table is mapped as "projects" (@@map), not the Prisma model name "Project".
+UPDATE "projects"
 SET "document" =
   ("document" - 'levels' - 'units' - 'levelSeq' - 'unitSeq') ||
   jsonb_build_object(
