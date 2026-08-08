@@ -3,6 +3,8 @@ import {
   clampOpacity,
   normalizeRotation,
   objectCenter,
+  rectContainsRect,
+  rectsIntersect,
   resizeCursorForHandle,
   resizeRotatedRect,
   rotatePoint,
@@ -37,6 +39,20 @@ describe("geometry", () => {
     // Center at (50, 10); after 90° CW the AABB is wider in Y
     expect(aabb.width).toBeCloseTo(20, 5);
     expect(aabb.height).toBeCloseTo(100, 5);
+  });
+
+  it("detects fully enclosed axis-aligned rectangles", () => {
+    const selection = { x: 10, y: 10, width: 100, height: 80 };
+    expect(rectContainsRect(selection, { x: 40, y: 30, width: 20, height: 20 })).toBe(true);
+    expect(rectContainsRect(selection, { x: 90, y: 40, width: 20, height: 20 })).toBe(true);
+    expect(rectContainsRect(selection, { x: 100, y: 40, width: 20, height: 20 })).toBe(false);
+  });
+
+  it("detects overlapping and edge-touching rectangles", () => {
+    const selection = { x: 10, y: 10, width: 100, height: 80 };
+    expect(rectsIntersect(selection, { x: 90, y: 40, width: 40, height: 20 })).toBe(true);
+    expect(rectsIntersect(selection, { x: 110, y: 40, width: 20, height: 20 })).toBe(true);
+    expect(rectsIntersect(selection, { x: 111, y: 40, width: 20, height: 20 })).toBe(false);
   });
 
   it("rotates points clockwise (CSS y-down)", () => {

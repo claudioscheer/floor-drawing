@@ -1529,6 +1529,16 @@ button {
   cursor: grab;
 }
 
+.selection-marquee {
+  position: absolute;
+  z-index: 700000;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  background: rgba(47, 111, 237, 0.12);
+  box-shadow: 0 0 0 1px rgba(47, 111, 237, 0.08);
+}
+
 /* Infinite canvas: world has no fixed size; objects live in unbounded coordinates */
 .canvas-world {
   position: absolute;
@@ -2081,6 +2091,12 @@ button {
 .door-sector {
   fill: rgba(96, 165, 250, 0.28);
   stroke: none;
+  pointer-events: fill;
+}
+
+.reference-door-swing-layer .door-sector,
+.canvas-viewport.tool-pan .door-sector {
+  pointer-events: none;
 }
 
 .door-arc {

@@ -27,6 +27,8 @@ import {
 import {
   clampOpacity,
   normalizeRotation,
+  rectContainsRect,
+  rectsIntersect,
   resizeCursorForHandle,
   worldAABB,
 } from "@fp/geometry";
@@ -194,6 +196,19 @@ export function floorPlanApp(): FloorPlanApp {
       startX: 0,
       startY: 0,
       peers: [],
+    },
+
+    // Select-tool drag rectangle, measured in viewport-local CSS pixels.
+    marqueeSelection: {
+      active: false,
+      moved: false,
+      additive: false,
+      pendingObjectId: null,
+      pointerId: null,
+      startX: 0,
+      startY: 0,
+      currentX: 0,
+      currentY: 0,
     },
 
     get selected() {
@@ -1533,21 +1548,72 @@ export function floorPlanApp(): FloorPlanApp {
     onObjectPointerDown(event, id) {
       // Hand tool: ignore objects (pointer-events also none in CSS)
       if (this.activeTool === "pan" || this.panState.spaceDown) return;
+      // A placement tool owns the canvas click, including clicks on existing
+      // objects such as rooms and walls.
+      if (this.isPlaceTool) return;
       // Let resize handles / dim badges own their gestures
       if (event.target.closest && event.target.closest(".handle")) return;
       if (event.target.closest && event.target.closest(".dim-badge")) return;
-      // Prefer furniture under walls / room slabs at this point
-      const picked = this.pickObjectAtClient(event.clientX, event.clientY);
-      if (picked) id = picked;
+      const swing =
+        event.target.closest && event.target.closest(".door-swing-svg");
+      const swingId = swing && swing.getAttribute("data-id");
+      if (swingId) {
+        // The filled swing sector is an explicit door hit target.
+        id = swingId;
+      } else {
+        // Prefer furniture under walls / room slabs at this point.
+        const picked = this.pickObjectAtClient(event.clientX, event.clientY);
+        if (picked) id = picked;
+      }
 
       const obj = this.objects.find((o) => o.id === id);
       if (!obj) return;
 
       if (event.stopPropagation) event.stopPropagation();
+
+      // With no selection yet, defer the decision until pointer movement is
+      // known: release selects this object; drag creates a marquee from here.
+      if (
+        !this.selectedId &&
+        this.selectedIds.length === 0 &&
+        (event.button == null || event.button === 0)
+      ) {
+        const viewport = this.$refs.viewport;
+        const rect = viewport.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        this.marqueeSelection = {
+          active: true,
+          moved: false,
+          additive: false,
+          pendingObjectId: id,
+          pointerId: event.pointerId,
+          startX: x,
+          startY: y,
+          currentX: x,
+          currentY: y,
+        };
+        event.preventDefault?.();
+        viewport.setPointerCapture?.(event.pointerId);
+        return;
+      }
+
       this._suppressClearUntil = Date.now() + 450;
 
-      // focus:false — don't pan mid-click
-      this.selectObject(id, { event, focus: false });
+      // Keep a marquee-created multi-selection intact when one of its members
+      // is grabbed; movePeerIds() will then move the whole selection.
+      const preserveMultiSelection =
+        this.selectedIds.length > 1 &&
+        this.selectedIds.includes(id) &&
+        !event.shiftKey &&
+        !event.metaKey &&
+        !event.ctrlKey;
+      if (preserveMultiSelection) {
+        this.selectedId = id;
+      } else {
+        // focus:false — don't pan mid-click
+        this.selectObject(id, { event, focus: false });
+      }
       if (typeof this.$nextTick === "function") {
         this.$nextTick(() => this.scrollLayerIntoView(id));
       } else {
@@ -2776,45 +2842,200 @@ export function floorPlanApp(): FloorPlanApp {
       const isMiddle = e.button === 1;
       const isSpace = this.panState.spaceDown && e.button === 0;
       const isHand = this.activeTool === "pan" && e.button === 0;
-      if (!isMiddle && !isSpace && !isHand) return;
+      if (isMiddle || isSpace || isHand) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.panState.active = true;
+        this.panState.startX = e.clientX;
+        this.panState.startY = e.clientY;
+        this.panState.originPanX = this.panX;
+        this.panState.originPanY = this.panY;
+        this.$refs.viewport.classList.add("is-panning", "is-dragging");
+        this.$refs.viewport.setPointerCapture?.(e.pointerId);
+        return;
+      }
 
+      // Marquee selection starts only with Select on blank canvas. Object,
+      // resize, and dimension handlers retain ownership of their gestures.
+      if (this.activeTool !== "select" || e.button !== 0) return;
+      const target = e.target;
+      if (
+        target &&
+        target.closest &&
+        target.closest(".fp-object, .handle, .dim-badge")
+      ) {
+        return;
+      }
+      const rect = this.$refs.viewport.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      this.marqueeSelection = {
+        active: true,
+        moved: false,
+        additive: !!(e.shiftKey || e.metaKey || e.ctrlKey),
+        pendingObjectId: null,
+        pointerId: e.pointerId,
+        startX: x,
+        startY: y,
+        currentX: x,
+        currentY: y,
+      };
       e.preventDefault();
-      e.stopPropagation();
-      this.panState.active = true;
-      this.panState.startX = e.clientX;
-      this.panState.startY = e.clientY;
-      this.panState.originPanX = this.panX;
-      this.panState.originPanY = this.panY;
-      this.$refs.viewport.classList.add("is-panning", "is-dragging");
       this.$refs.viewport.setPointerCapture?.(e.pointerId);
     },
 
     onViewportPointerMove(e) {
-      if (!this.panState.active) return;
-      const dx = e.clientX - this.panState.startX;
-      const dy = e.clientY - this.panState.startY;
-      this.panX = this.panState.originPanX + dx;
-      this.panY = this.panState.originPanY + dy;
+      if (this.panState.active) {
+        const dx = e.clientX - this.panState.startX;
+        const dy = e.clientY - this.panState.startY;
+        this.panX = this.panState.originPanX + dx;
+        this.panY = this.panState.originPanY + dy;
+        return;
+      }
+
+      const marquee = this.marqueeSelection;
+      if (!marquee.active) return;
+      const rect = this.$refs.viewport.getBoundingClientRect();
+      marquee.currentX = e.clientX - rect.left;
+      marquee.currentY = e.clientY - rect.top;
+      marquee.moved =
+        Math.abs(marquee.currentX - marquee.startX) >= 4 ||
+        Math.abs(marquee.currentY - marquee.startY) >= 4;
     },
 
     onViewportPointerUp(e) {
-      if (!this.panState.active) return;
-      this.panState.active = false;
-      this.$refs.viewport.classList.remove("is-dragging");
-      // Keep grab cursor while Hand tool or Space is held
-      if (!this.panState.spaceDown && this.activeTool !== "pan") {
-        this.$refs.viewport.classList.remove("is-panning");
+      if (this.panState.active) {
+        this.panState.active = false;
+        this.$refs.viewport.classList.remove("is-dragging");
+        // Keep grab cursor while Hand tool or Space is held
+        if (!this.panState.spaceDown && this.activeTool !== "pan") {
+          this.$refs.viewport.classList.remove("is-panning");
+        }
+        try {
+          this.$refs.viewport.releasePointerCapture?.(e.pointerId);
+        } catch (_) {
+          /* ignore */
+        }
+        return;
       }
+
+      const marquee = this.marqueeSelection;
+      if (!marquee.active) return;
+      const viewport = this.$refs.viewport;
+      const cancelled = e.type === "pointercancel";
+      const rect = viewport.getBoundingClientRect();
+      marquee.currentX = e.clientX - rect.left;
+      marquee.currentY = e.clientY - rect.top;
+      marquee.moved =
+        marquee.moved ||
+        Math.abs(marquee.currentX - marquee.startX) >= 4 ||
+        Math.abs(marquee.currentY - marquee.startY) >= 4;
+
+      if (marquee.moved && !cancelled) {
+        const left = Math.min(marquee.startX, marquee.currentX);
+        const top = Math.min(marquee.startY, marquee.currentY);
+        const right = Math.max(marquee.startX, marquee.currentX);
+        const bottom = Math.max(marquee.startY, marquee.currentY);
+        const zoom = this.zoom || 1;
+        const selectionBounds = {
+          x: (left - this.panX) / zoom,
+          y: (top - this.panY) / zoom,
+          width: (right - left) / zoom,
+          height: (bottom - top) / zoom,
+        };
+        const touchedIds = this.visibleObjects()
+          .filter(
+            (obj) => {
+              if (obj.visible === false) return false;
+              const bounds =
+                obj.type === "door"
+                  ? (() => {
+                      const swing = doorGeometry(obj);
+                      return {
+                        x: swing.minX,
+                        y: swing.minY,
+                        width: swing.boxW,
+                        height: swing.boxH,
+                      };
+                    })()
+                  : worldAABB(obj);
+              // Rooms and terrain are background slabs: require the marquee
+              // to enclose them completely. Other objects are selected as
+              // soon as the marquee touches their rotation-aware bounds.
+              const isBackground = obj.type === "room" || obj.type === "terrain";
+              return isBackground
+                ? rectContainsRect(selectionBounds, bounds)
+                : rectsIntersect(selectionBounds, bounds);
+            }
+          )
+          .map((obj) => obj.id);
+
+        if (marquee.additive) {
+          const ids = new Set(this.selectedIds);
+          touchedIds.forEach((id) => ids.add(id));
+          this.selectedIds = Array.from(ids);
+        } else {
+          this.selectedIds = touchedIds;
+        }
+        this.selectedId =
+          this.selectedIds.length > 0
+            ? this.selectedIds[this.selectedIds.length - 1]
+            : null;
+        // Prevent the click synthesized after pointerup from clearing the result.
+        this._suppressClearUntil = Date.now() + 200;
+      } else if (!cancelled && marquee.pendingObjectId) {
+        this.selectObject(marquee.pendingObjectId, { event: e, focus: false });
+        const selectedId = marquee.pendingObjectId;
+        if (typeof this.$nextTick === "function") {
+          this.$nextTick(() => this.scrollLayerIntoView(selectedId));
+        } else {
+          this.scrollLayerIntoView(selectedId);
+        }
+        this._suppressClearUntil = Date.now() + 200;
+      }
+
+      this.marqueeSelection = {
+        active: false,
+        moved: false,
+        additive: false,
+        pendingObjectId: null,
+        pointerId: null,
+        startX: 0,
+        startY: 0,
+        currentX: 0,
+        currentY: 0,
+      };
       try {
-        this.$refs.viewport.releasePointerCapture?.(e.pointerId);
+        viewport.releasePointerCapture?.(e.pointerId);
       } catch (_) {
         /* ignore */
       }
     },
 
+    /** @returns CSS positioning for the viewport-local marquee rectangle. */
+    marqueeSelectionStyle() {
+      const marquee = this.marqueeSelection;
+      const left = Math.min(marquee.startX, marquee.currentX);
+      const top = Math.min(marquee.startY, marquee.currentY);
+      return {
+        left: left + "px",
+        top: top + "px",
+        width: Math.abs(marquee.currentX - marquee.startX) + "px",
+        height: Math.abs(marquee.currentY - marquee.startY) + "px",
+      };
+    },
+
     onViewportClick(e) {
       // Hand tool never places or clears selection on click
       if (this.activeTool === "pan") return;
+
+      // Place tools may drop components over existing plan objects. Restricting
+      // this to an empty target made it impossible to place, for example, a
+      // wall inside a room.
+      if (this.isPlaceTool) {
+        this.placeFromPalette(e.clientX, e.clientY, this.activeTool);
+        return;
+      }
 
       // Ignore residual click after selecting a thin object (window/door/wall):
       // mousedown hits the leaf, mouseup slips onto the paper → empty target.
@@ -2831,12 +3052,6 @@ export function floorPlanApp(): FloorPlanApp {
         e.target.classList.contains("scale-bar-label");
 
       if (!empty) return;
-
-      // Place tool: click empty canvas to drop a component
-      if (this.isPlaceTool) {
-        this.placeFromPalette(e.clientX, e.clientY, this.activeTool);
-        return;
-      }
 
       this.clearSelection();
     },
@@ -2993,6 +3208,8 @@ export function floorPlanApp(): FloorPlanApp {
       this.objects.push(obj);
       this.selectedIds = [obj.id];
       this.selectedId = obj.id;
+      // Placement tools are single-use: return to the default Select tool.
+      this.setTool("select");
 
       // Brief snap guide feedback
       if (snapped.active) {

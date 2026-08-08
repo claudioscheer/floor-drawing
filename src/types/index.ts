@@ -389,6 +389,20 @@ export interface ObjectDragState {
   peers: Array<{ id: string; startX: number; startY: number }>;
 }
 
+/** Marquee-selection gesture state in viewport-local CSS pixels. */
+export interface MarqueeSelectionState {
+  active: boolean;
+  moved: boolean;
+  additive: boolean;
+  /** Object under pointer-down; selected only if the gesture remains a click. */
+  pendingObjectId: string | null;
+  pointerId: number | null;
+  startX: number;
+  startY: number;
+  currentX: number;
+  currentY: number;
+}
+
 /** Viewport pan gesture state. */
 export interface PanState {
   active: boolean;
