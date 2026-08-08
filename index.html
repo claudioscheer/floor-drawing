@@ -738,8 +738,10 @@
                   <svg
                     class="door-swing-svg"
                     xmlns="http://www.w3.org/2000/svg"
+                    :data-id="obj.id"
                     :style="doorSwingStyle(obj)"
                     x-effect="$el.setAttribute('viewBox', doorSwingViewBox(obj))"
+                    @pointerdown="onObjectPointerDown($event, obj.id)"
                   >
                     <path class="door-sector" :d="doorSectorPath(obj)"></path>
                     <path class="door-arc" :d="doorArcPath(obj)" fill="none"></path>
@@ -807,6 +809,12 @@
                 </template>
               </div>
             </div>
+            <div
+              class="selection-marquee"
+              x-show="marqueeSelection.active && marqueeSelection.moved"
+              :style="marqueeSelectionStyle()"
+              aria-hidden="true"
+            ></div>
           </div>
 
           <!-- Floating zoom (bottom-right) -->

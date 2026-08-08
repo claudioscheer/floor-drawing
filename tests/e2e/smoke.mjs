@@ -203,6 +203,179 @@ async function main() {
 
     await page.screenshot({ path: path.join(OUT_DIR, "ui-shell.png") });
 
+    // --- click selects; drag from inside a room marquee-selects touched objects ---
+    const marqueeSetup = await page.evaluate(async () => {
+      const root = document.querySelector("#app");
+      const app = root && window.Alpine ? window.Alpine.$data(root) : null;
+      if (!app) return null;
+      app.objects = [];
+      app.clearSelection();
+      app.setTool("select");
+      const previousView = { zoom: app.zoom, panX: app.panX, panY: app.panY };
+      app.zoom = 1;
+      app.panX = 0;
+      app.panY = 0;
+      const room = app.createObject("room", {
+        x: 100, y: 100, width: 400, height: 300, floorId: app.activeFloorId,
+      });
+      const first = app.createObject("furniture", {
+        x: 150, y: 140, width: 40, height: 40, floorId: app.activeFloorId,
+      });
+      const second = app.createObject("furniture", {
+        x: 250, y: 160, width: 40, height: 40, rotation: 30, floorId: app.activeFloorId,
+      });
+      const partialRoom = app.createObject("room", {
+        x: 245, y: 120, width: 180, height: 180, floorId: app.activeFloorId,
+      });
+      app.objects = [room, first, second, partialRoom];
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const viewport = document.querySelector(".canvas-viewport");
+      const rect = viewport.getBoundingClientRect();
+      return {
+        left: rect.left,
+        top: rect.top,
+        roomId: room.id,
+        partialRoomId: partialRoom.id,
+        firstId: first.id,
+        secondId: second.id,
+        previousView,
+      };
+    });
+    if (!marqueeSetup) {
+      fail(results, "marquee-multiselect", "app setup failed");
+    } else {
+      // A press/release on an unselected object remains a normal selection.
+      await page.mouse.click(marqueeSetup.left + 170, marqueeSetup.top + 160);
+      const clickSelected = await page.evaluate((firstId) => {
+        const root = document.querySelector("#app");
+        const app = root && window.Alpine ? window.Alpine.$data(root) : null;
+        const ok = app.selectedIds.length === 1 && app.selectedIds[0] === firstId;
+        app.clearSelection();
+        return { ok, selectedIds: ok ? [firstId] : app.selectedIds.slice() };
+      }, marqueeSetup.firstId);
+
+      // Start over the room slab—not outside the plan—and touch both pieces.
+      await page.mouse.move(marqueeSetup.left + 130, marqueeSetup.top + 130);
+      await page.mouse.down();
+      await page.mouse.move(marqueeSetup.left + 260, marqueeSetup.top + 190, { steps: 6 });
+      await page.mouse.up();
+
+      const marqueeSelected = await page.evaluate(({ roomId, partialRoomId, firstId, secondId }) => {
+        const root = document.querySelector("#app");
+        const app = root && window.Alpine ? window.Alpine.$data(root) : null;
+        return {
+          ok:
+            app.activeTool === "select" &&
+            app.selectedIds.length === 2 &&
+            app.selectedIds.includes(firstId) &&
+            app.selectedIds.includes(secondId) &&
+            !app.selectedIds.includes(roomId) &&
+            !app.selectedIds.includes(partialRoomId),
+          activeTool: app.activeTool,
+          selectedIds: app.selectedIds.slice(),
+        };
+      }, marqueeSetup);
+
+      const beforeMove = await page.evaluate(({ roomId, firstId, secondId }) => {
+        const root = document.querySelector("#app");
+        const app = root && window.Alpine ? window.Alpine.$data(root) : null;
+        const read = (id) => {
+          const obj = app.objects.find((item) => item.id === id);
+          return { x: obj.x, y: obj.y };
+        };
+        return { room: read(roomId), first: read(firstId), second: read(secondId) };
+      }, marqueeSetup);
+      await page.mouse.move(marqueeSetup.left + 170, marqueeSetup.top + 160);
+      await page.mouse.down();
+      await page.mouse.move(marqueeSetup.left + 220, marqueeSetup.top + 200, { steps: 5 });
+      await page.mouse.up();
+      const movedTogether = await page.evaluate(({ roomId, firstId, secondId, beforeMove }) => {
+        const root = document.querySelector("#app");
+        const app = root && window.Alpine ? window.Alpine.$data(root) : null;
+        const read = (id) => {
+          const obj = app.objects.find((item) => item.id === id);
+          return { x: obj.x, y: obj.y };
+        };
+        const room = read(roomId);
+        const first = read(firstId);
+        const second = read(secondId);
+        const firstDelta = { x: first.x - beforeMove.first.x, y: first.y - beforeMove.first.y };
+        const secondDelta = { x: second.x - beforeMove.second.x, y: second.y - beforeMove.second.y };
+        return {
+          ok:
+            firstDelta.x !== 0 &&
+            firstDelta.x === secondDelta.x &&
+            firstDelta.y === secondDelta.y &&
+            room.x === beforeMove.room.x &&
+            room.y === beforeMove.room.y,
+          firstDelta,
+          secondDelta,
+          selectedIds: app.selectedIds.slice(),
+        };
+      }, { ...marqueeSetup, beforeMove });
+      if (!clickSelected.ok || !marqueeSelected.ok || !movedTogether.ok) {
+        fail(results, "marquee-multiselect", JSON.stringify({ clickSelected, marqueeSelected, movedTogether }));
+      } else {
+        pass(results, "marquee-multiselect", { clickSelected, marqueeSelected, movedTogether });
+      }
+
+      const doorSwingSetup = await page.evaluate(async () => {
+        const root = document.querySelector("#app");
+        const app = root && window.Alpine ? window.Alpine.$data(root) : null;
+        const door = app.createObject("door", {
+          x: 300,
+          y: 300,
+          width: 90,
+          height: 20,
+          hinge: "start",
+          opens: "neg",
+          floorId: app.activeFloorId,
+        });
+        app.objects = [door];
+        app.clearSelection();
+        await new Promise((resolve) => app.$nextTick(resolve));
+        return { doorId: door.id };
+      });
+      // This point is inside the blue swing sector but outside the door slab.
+      await page.mouse.click(marqueeSetup.left + 345, marqueeSetup.top + 255);
+      const swingClickSelected = await page.evaluate((doorId) => {
+        const root = document.querySelector("#app");
+        const app = root && window.Alpine ? window.Alpine.$data(root) : null;
+        const ok = app.selectedIds.length === 1 && app.selectedIds[0] === doorId;
+        app.clearSelection();
+        return ok;
+      }, doorSwingSetup.doorId);
+      // The marquee also stays entirely outside the narrow physical slab.
+      await page.mouse.move(marqueeSetup.left + 330, marqueeSetup.top + 240);
+      await page.mouse.down();
+      await page.mouse.move(marqueeSetup.left + 360, marqueeSetup.top + 270, { steps: 4 });
+      await page.mouse.up();
+      const swingMarqueeSelected = await page.evaluate((doorId) => {
+        const root = document.querySelector("#app");
+        const app = root && window.Alpine ? window.Alpine.$data(root) : null;
+        return app.selectedIds.length === 1 && app.selectedIds[0] === doorId;
+      }, doorSwingSetup.doorId);
+      if (!swingClickSelected || !swingMarqueeSelected) {
+        fail(
+          results,
+          "door-swing-selection",
+          JSON.stringify({ swingClickSelected, swingMarqueeSelected })
+        );
+      } else {
+        pass(results, "door-swing-selection");
+      }
+
+      await page.evaluate(({ previousView }) => {
+        const root = document.querySelector("#app");
+        const app = root && window.Alpine ? window.Alpine.$data(root) : null;
+        app.objects = [];
+        app.clearSelection();
+        app.zoom = previousView.zoom;
+        app.panX = previousView.panX;
+        app.panY = previousView.panY;
+      }, marqueeSetup);
+    }
+
     // --- selection focus (place a floor first; no demo seed on boot) ---
     const selectFocus = await page.evaluate(async () => {
       const app = (function(){ const root = document.querySelector("#app"); return root && window.Alpine ? window.Alpine.$data(root) : null; })();

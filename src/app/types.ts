@@ -15,6 +15,7 @@ import type {
   LayerDragState,
   LayerRow,
   Floor,
+  MarqueeSelectionState,
   ObjectDragState,
   ObjectType,
   PaletteDragState,
@@ -87,6 +88,7 @@ export interface FloorPlanApp extends AlpineMagic {
   panState: PanState;
   paletteDrag: PaletteDragState;
   objectDrag: ObjectDragState;
+  marqueeSelection: MarqueeSelectionState;
   zoomSteps: number[];
   _suppressClearUntil?: number;
   _dimDrag?: unknown;
@@ -275,6 +277,7 @@ export interface FloorPlanApp extends AlpineMagic {
   onViewportPointerMove(e: PointerEvent): void;
   onViewportPointerUp(e: PointerEvent): void;
   onViewportClick(e: MouseEvent): void;
+  marqueeSelectionStyle(): StyleMap;
   startPaletteDrag(e: PointerEvent, type: ObjectType): void;
   placeFromPalette(clientX: number, clientY: number, type: ObjectType | string): void;
   showPaletteTip(

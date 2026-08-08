@@ -107,6 +107,36 @@ export function worldAABB(obj: TransformedRect): Rect {
 }
 
 /**
+ * Test whether one axis-aligned rectangle fully contains another.
+ * @param outer - Selection rectangle in world px
+ * @param inner - Candidate rectangle in world px
+ * @returns Whether every edge of `inner` is inside or on `outer`
+ */
+export function rectContainsRect(outer: Rect, inner: Rect): boolean {
+  return (
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height
+  );
+}
+
+/**
+ * Test whether two axis-aligned rectangles overlap or touch.
+ * @param a - First rectangle in world px
+ * @param b - Second rectangle in world px
+ * @returns Whether the rectangles share any area or boundary
+ */
+export function rectsIntersect(a: Rect, b: Rect): boolean {
+  return (
+    a.x <= b.x + b.width &&
+    a.x + a.width >= b.x &&
+    a.y <= b.y + b.height &&
+    a.y + a.height >= b.y
+  );
+}
+
+/**
  * Resize a rectangle from a pointer movement in world coordinates.
  *
  * The pointer movement is projected onto the object's rotated local axes. This
