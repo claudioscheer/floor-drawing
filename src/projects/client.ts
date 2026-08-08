@@ -57,16 +57,30 @@ export async function getProject(id: string): Promise<Project> {
   };
 }
 
+/** Options for creating a project (empty or from import). */
+export interface CreateProjectOptions {
+  name?: string;
+  document?: PlanDocument;
+}
+
 /**
- * Create a new empty project.
- * @param name - Optional display name
+ * Create a new project (empty, or seeded with a document for import).
+ * @param options - Optional name and/or document body
  * @returns Created project
  */
-export async function createProject(name?: string): Promise<Project> {
+export async function createProject(
+  options?: string | CreateProjectOptions
+): Promise<Project> {
+  const opts: CreateProjectOptions =
+    typeof options === "string" ? { name: options } : options || {};
+  const body: { name?: string; document?: PlanDocument } = {};
+  if (opts.name && opts.name.trim()) body.name = opts.name.trim();
+  if (opts.document) body.document = opts.document;
+
   const res = await fetch("/api/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(name ? { name } : {}),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     throw new ProjectsApiError(

@@ -23,8 +23,6 @@ export const FLOOR_THICK_M = 0.04;
  * Separated enough to avoid z-fighting when floors overlap in plan.
  */
 export const LAYER_TOP_M = {
-  /** Horizon grass under the lot (plane, not a box). */
-  worldGround: -0.08,
   terrain: 0.0,
   outdoor: 0.03,
   room: 0.05,
@@ -50,11 +48,14 @@ export const PLAYER_RADIUS_M = 0.22;
 /** Walk speed (m/s). */
 export const WALK_SPEED_M_S = 2.8;
 
-/** Sprint speed (m/s). */
-export const SPRINT_SPEED_M_S = 5.0;
+/** Sprint speed while holding Shift (m/s). ~3.5× walk for faster overview. */
+export const SPRINT_SPEED_M_S = 10;
 
 /** Vertical fly speed (m/s) while holding Space or C. */
 export const FLY_SPEED_M_S = 3.5;
+
+/** Vertical fly speed while holding Shift + Space/C (m/s). */
+export const SPRINT_FLY_SPEED_M_S = 9;
 
 /** Expand door opening slightly for walkability. */
 export const DOOR_CLEARANCE_M = 0.08;

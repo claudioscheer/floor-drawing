@@ -18,9 +18,11 @@ export {
   buildPlanDocument,
   normalizePlanDocument,
   planDocumentToExport,
+  planImportFromJson,
+  planImportFromText,
 } from "./document";
 
-export type { PlanDocumentSource } from "./document";
+export type { PlanDocumentSource, PlanImportResult } from "./document";
 
 export {
   PROJECTS_LIST_PATH,

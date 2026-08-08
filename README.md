@@ -100,7 +100,7 @@ AGENTS.md      Strict TypeScript + package rules
 - Move / resize every object; partner-edge snap with green guides
 - Size labels (global **Sizes** toggle + per-object checkbox)
 - Properties (right): identity, dimensions, configuration, notes
-- Export plan as JSON (editor header or project list)
+- Export / import plan JSON (editor header or project list)
 - Zoom (scroll or floating controls), pan (Space + drag or middle mouse)
 - Visualize: Three.js walkthrough
 
@@ -117,6 +117,7 @@ AGENTS.md      Strict TypeScript + package rules
 | Pan | Space + drag, or middle mouse |
 | Delete | `Del` / `Backspace` or Delete button |
 | Export | Header **Export** or list **Export** |
+| Import | Header **Import** or projects list **Import** (creates a new project from exported JSON) |
 
 ## API (local)
 

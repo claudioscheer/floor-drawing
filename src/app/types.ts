@@ -131,6 +131,8 @@ export interface FloorPlanApp extends AlpineMagic {
   duplicateProject(id: string): Promise<void>;
   deleteProject(id: string): Promise<void>;
   exportProjectFromList(id: string): Promise<void>;
+  importPlan(): void;
+  importPlanFromFile(file: File): Promise<void>;
   backToProjects(opts?: { skipUrl?: boolean }): Promise<void>;
   onPlanNameInput(): void;
   scheduleSave(): void;

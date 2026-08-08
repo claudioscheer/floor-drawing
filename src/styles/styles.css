@@ -730,6 +730,14 @@ button {
   color: var(--text-muted);
 }
 
+.projects-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .projects-list-meta {
   display: flex;
   align-items: center;

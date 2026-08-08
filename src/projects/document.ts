@@ -168,3 +168,130 @@ export function planDocumentToExport(name: string, doc: PlanDocument): PlanExpor
     labelOffsets: cloneJson(labelOffsets),
   };
 }
+
+/** Result of parsing an exported (or document-shaped) plan JSON file. */
+export interface PlanImportResult {
+  name: string;
+  document: PlanDocument;
+}
+
+/**
+ * Rebuild labelOffsets from per-object dimOff* fields when the map is missing.
+ * Matches what exportPlan embeds on each object.
+ * @param objects - Raw export objects
+ * @returns Label offsets map
+ */
+function labelOffsetsFromExportObjects(objects: unknown[]): LabelOffsetsMap {
+  const map: LabelOffsetsMap = {};
+  for (const raw of objects) {
+    if (!raw || typeof raw !== "object") continue;
+    const object = raw as Record<string, unknown>;
+    const id = typeof object.id === "string" ? object.id : "";
+    if (!id) continue;
+    const dimOffW =
+      object.dimOffW && typeof object.dimOffW === "object"
+        ? (object.dimOffW as { x?: number; y?: number })
+        : { x: 0, y: 0 };
+    const dimOffH =
+      object.dimOffH && typeof object.dimOffH === "object"
+        ? (object.dimOffH as { x?: number; y?: number })
+        : { x: 0, y: 0 };
+    const dimOffN =
+      object.dimOffN && typeof object.dimOffN === "object"
+        ? (object.dimOffN as { x?: number; y?: number })
+        : { x: 0, y: 0 };
+    map[id] = {
+      w: { x: Number(dimOffW.x) || 0, y: Number(dimOffW.y) || 0 },
+      h: { x: Number(dimOffH.x) || 0, y: Number(dimOffH.y) || 0 },
+      n: { x: Number(dimOffN.x) || 0, y: Number(dimOffN.y) || 0 },
+    };
+  }
+  return map;
+}
+
+/**
+ * Parse a plan JSON file (export payload or raw document) into name + document.
+ * Accepts the shape produced by {@link planDocumentToExport} and normalizes legacy fields.
+ * @param raw - Parsed JSON value
+ * @returns Import name and normalized document
+ * @throws Error when the payload is not a usable plan object
+ */
+export function planImportFromJson(raw: unknown): PlanImportResult {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("Plan file must be a JSON object");
+  }
+  const value = raw as Record<string, unknown>;
+  const hasObjects = Array.isArray(value.objects);
+  const hasFloors = Array.isArray(value.floors) || Array.isArray(value.levels);
+  if (!hasObjects && !hasFloors && value.document == null) {
+    throw new Error(
+      "Plan file is missing plan data (expected objects/floors from Export)"
+    );
+  }
+
+  // Nested { name, document } is also accepted
+  if (
+    value.document &&
+    typeof value.document === "object" &&
+    !Array.isArray(value.document)
+  ) {
+    const nested = value.document as Record<string, unknown>;
+    const name =
+      typeof value.name === "string" && value.name.trim()
+        ? value.name.trim()
+        : "Imported project";
+    return {
+      name,
+      document: normalizePlanDocument(nested),
+    };
+  }
+
+  const name =
+    typeof value.name === "string" && value.name.trim()
+      ? value.name.trim()
+      : "Imported project";
+
+  let labelOffsets: LabelOffsetsMap | undefined;
+  if (
+    value.labelOffsets &&
+    typeof value.labelOffsets === "object" &&
+    !Array.isArray(value.labelOffsets)
+  ) {
+    labelOffsets = value.labelOffsets as LabelOffsetsMap;
+  } else if (Array.isArray(value.objects)) {
+    labelOffsets = labelOffsetsFromExportObjects(value.objects);
+  }
+
+  // floorSeq may be absent on exports; normalizePlanDocument derives it
+  const document = normalizePlanDocument({
+    objects: value.objects,
+    groups: value.groups,
+    groupSeq: value.groupSeq,
+    floors: value.floors ?? value.levels,
+    floorSeq: value.floorSeq ?? value.levelSeq,
+    snapToFloorBelow: value.snapToFloorBelow,
+    labelOffsets,
+    showDimensionsGlobal: value.showDimensionsGlobal,
+    zoom: value.zoom,
+    panX: value.panX,
+    panY: value.panY,
+  });
+
+  return { name, document };
+}
+
+/**
+ * Parse plan JSON text from a file.
+ * @param text - File contents
+ * @returns Import name and normalized document
+ * @throws Error on invalid JSON or unusable plan shape
+ */
+export function planImportFromText(text: string): PlanImportResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text) as unknown;
+  } catch {
+    throw new Error("Plan file is not valid JSON");
+  }
+  return planImportFromJson(parsed);
+}

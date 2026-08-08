@@ -9,7 +9,7 @@ import { buildSceneFromFloors } from "./build-scene";
 import {
   EYE_HEIGHT_M,
   FLY_SPEED_M_S,
-  LAYER_TOP_M,
+  SPRINT_FLY_SPEED_M_S,
   STOREY_HEIGHT_M,
   SPRINT_SPEED_M_S,
   WALK_SPEED_M_S,
@@ -228,23 +228,7 @@ export function createVisualizer(
     const built = buildSceneFromFloors(objects, floors, rebuildOptions);
     planRoot = built.root;
     scene.add(planRoot);
-
-    // Horizon grass well below terrain so it never z-fights lot slabs
-    const groundSize = Math.max(
-      40,
-      (built.bounds.maxX - built.bounds.minX) * 2,
-      (built.bounds.maxZ - built.bounds.minZ) * 2
-    );
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(groundSize, groundSize),
-      new THREE.MeshStandardMaterial({ color: 0x8faf6a, roughness: 1 })
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = LAYER_TOP_M.worldGround;
-    ground.receiveShadow = false;
-    ground.castShadow = false;
-    ground.name = "world-ground";
-    planRoot.add(ground);
+    // Only plan geometry (terrain, rooms, walls, …) — no decorative ground plane.
 
     // Position player
     controls.object.position.set(
@@ -292,7 +276,8 @@ export function createVisualizer(
       }
 
       if (keys.up || keys.down) {
-        const verticalSpeed = (keys.sprint ? SPRINT_SPEED_M_S : FLY_SPEED_M_S) * dt;
+        const verticalSpeed =
+          (keys.sprint ? SPRINT_FLY_SPEED_M_S : FLY_SPEED_M_S) * dt;
         const pos = controls.object.position;
         pos.y += (keys.up ? verticalSpeed : 0) - (keys.down ? verticalSpeed : 0);
       }

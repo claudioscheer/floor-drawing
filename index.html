@@ -44,6 +44,15 @@
               </button>
               <button
                 type="button"
+                class="btn btn-secondary"
+                @click="importPlan()"
+                :disabled="projectsLoading"
+                title="Import a plan JSON file (from Export)"
+              >
+                Import
+              </button>
+              <button
+                type="button"
                 class="btn btn-primary"
                 @click="createProject()"
                 :disabled="projectsLoading"
@@ -75,16 +84,25 @@
               </div>
               <p class="projects-empty-title">No projects yet</p>
               <p class="projects-empty-copy">
-                Create a project to start drawing. Your work is saved locally
-                so you can pick up where you left off.
+                Create a project to start drawing, or import a JSON file shared
+                from another Export. Work is saved locally.
               </p>
-              <button
-                type="button"
-                class="btn btn-primary"
-                @click="createProject()"
-              >
-                New project
-              </button>
+              <div class="projects-empty-actions">
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  @click="importPlan()"
+                >
+                  Import
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  @click="createProject()"
+                >
+                  New project
+                </button>
+              </div>
             </div>
 
             <div
@@ -262,6 +280,14 @@
             title="Delete selected (Delete / Backspace)"
           >
             Delete
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            @click="importPlan()"
+            title="Import plan JSON as a new project"
+          >
+            Import
           </button>
           <button type="button" class="btn btn-primary" @click="exportPlan()" title="Export plan as JSON">
             Export

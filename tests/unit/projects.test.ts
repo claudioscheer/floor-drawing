@@ -14,6 +14,8 @@ import {
   normalizePlanDocument,
   parseProjectIdFromPath,
   planDocumentToExport,
+  planImportFromJson,
+  planImportFromText,
   projectPath,
   PROJECTS_LIST_PATH,
   ProjectsApiError,
@@ -196,6 +198,59 @@ describe("planDocumentToExport", () => {
     expect(exp.objects[0].dimOffW).toEqual({ x: 5, y: 6 });
     expect(exp.objects[0].dimOffN).toEqual({ x: 1, y: 2 });
     expect(exp.snapToFloorBelow).toBe(false);
+  });
+});
+
+describe("planImportFromJson / planImportFromText", () => {
+  it("round-trips an export payload", () => {
+    const doc = buildPlanDocument({
+      objects: [sampleObject],
+      groups: [{ id: "g1", name: "A", collapsed: false }],
+      groupSeq: 2,
+      ...structureFields,
+      labelOffsets: {
+        "floor-1": {
+          w: { x: 5, y: 6 },
+          h: { x: 0, y: 0 },
+          n: { x: 0, y: 0 },
+        },
+      },
+      showDimensionsGlobal: true,
+    });
+    const exp = planDocumentToExport("Shared Plan", doc);
+    const imported = planImportFromJson(exp);
+    expect(imported.name).toBe("Shared Plan");
+    expect(imported.document.objects).toHaveLength(1);
+    expect(imported.document.objects[0].id).toBe("floor-1");
+    expect(imported.document.objects[0].type).toBe("room");
+    expect(imported.document.floors[0].id).toBe(structure.floors[0].id);
+    expect(imported.document.labelOffsets["floor-1"].w).toEqual({ x: 5, y: 6 });
+    expect(imported.document.groups).toHaveLength(1);
+  });
+
+  it("rebuilds labelOffsets from dimOff fields when map is missing", () => {
+    const imported = planImportFromJson({
+      name: "Legacy Export",
+      objects: [
+        {
+          ...sampleObject,
+          dimOffW: { x: 3, y: 4 },
+          dimOffH: { x: 0, y: 0 },
+          dimOffN: { x: 1, y: 1 },
+        },
+      ],
+      groups: [],
+      floors: structure.floors,
+    });
+    expect(imported.document.labelOffsets["floor-1"].w).toEqual({ x: 3, y: 4 });
+    expect(imported.document.labelOffsets["floor-1"].n).toEqual({ x: 1, y: 1 });
+  });
+
+  it("rejects non-object and invalid JSON text", () => {
+    expect(() => planImportFromJson(null)).toThrow(/JSON object/);
+    expect(() => planImportFromJson([])).toThrow(/JSON object/);
+    expect(() => planImportFromJson({ foo: 1 })).toThrow(/missing plan data/);
+    expect(() => planImportFromText("{not json")).toThrow(/not valid JSON/);
   });
 });
 

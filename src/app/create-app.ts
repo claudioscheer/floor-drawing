@@ -45,6 +45,7 @@ import {
   normalizePlanDocument,
   parseProjectIdFromPath,
   planDocumentToExport,
+  planImportFromText,
   PROJECTS_LIST_PATH,
   projectPath,
   updateProject,
@@ -527,6 +528,59 @@ export function floorPlanApp(): FloorPlanApp {
       } catch (err) {
         this.projectsError =
           err instanceof Error ? err.message : "Failed to export project";
+      }
+    },
+
+    /**
+     * Open a hidden file picker to import an exported plan JSON.
+     * Creates a new project (does not overwrite an existing one).
+     */
+    importPlan() {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "application/json,.json";
+      input.style.display = "none";
+      input.addEventListener("change", () => {
+        const file = input.files && input.files[0];
+        input.remove();
+        if (!file) return;
+        void this.importPlanFromFile(file);
+      });
+      document.body.appendChild(input);
+      input.click();
+    },
+
+    /**
+     * Import a plan JSON file: create a new project and open it.
+     * @param file - Browser File from the picker
+     */
+    async importPlanFromFile(file) {
+      this.projectsError = null;
+      try {
+        const text = await file.text();
+        const { name, document } = planImportFromText(text);
+        const project = await apiCreateProject({ name, document });
+        this.applyPlanDocument(normalizePlanDocument(project.document));
+        this.planName = project.name;
+        this.projectId = project.id;
+        this.historyPast = [];
+        this.historyFuture = [];
+        this.saveStatus = "saved";
+        this.screen = "editor";
+        this.viewMode = "layout";
+        this.setProjectUrl(project.id);
+        this.setDocumentTitle(project.name);
+        this.framePlanAfterShow();
+      } catch (err) {
+        this.projectsError =
+          err instanceof Error ? err.message : "Failed to import plan";
+        // Surface errors on projects list even if we were in the editor
+        if (this.screen === "editor") {
+          // keep editor open; show error via alert as well as projectsError if they go back
+          window.alert(
+            err instanceof Error ? err.message : "Failed to import plan"
+          );
+        }
       }
     },
 
