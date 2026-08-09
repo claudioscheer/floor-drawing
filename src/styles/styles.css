@@ -21,11 +21,12 @@
   --border-strong: #aeaeb8;
   --text: #1d1d1f;
   --text-muted: #636366;
-  --text-faint: #8e8e93;
-  --accent: #007aff;
-  --accent-hover: #006fe6;
-  --accent-soft: #e5f1ff;
-  --accent-border: #9dceff;
+  --text-faint: #68686e;
+  --accent: #005fcc;
+  --accent-hover: #004fa8;
+  --accent-soft: #e0efff;
+  --accent-border: #7db4f5;
+  --focus-ring: #004ea2;
   --danger: #d70015;
   --danger-soft: #ffe9ec;
   --danger-border: #ffb5bd;
@@ -3215,8 +3216,137 @@ button {
 }
 
 :focus-visible {
-  outline: 3px solid rgba(0, 122, 255, 0.36);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+.mobile-panel-switcher {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .projects-screen .btn,
+  .projects-screen .btn-sm {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    min-height: 52px;
+    height: auto;
+    padding: 4px 8px;
+  }
+
+  .header-center,
+  .header-actions > .save-status,
+  .header-actions > .btn-toggle,
+  .header-actions > .btn-secondary,
+  .header-actions > .btn-primary,
+  .header-divider,
+  .plan-meta {
+    display: none;
+  }
+
+  .brand {
+    gap: 4px;
+  }
+
+  .projects-back {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .projects-back-chevron {
+    font-size: 20px;
+  }
+
+  .plan-name {
+    width: min(120px, 36vw);
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .history-btns {
+    gap: 2px;
+    margin: 0;
+  }
+
+  .btn-icon-only {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .app-body {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .canvas-shell {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .panel-left,
+  .panel-right {
+    display: none !important;
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    z-index: 80;
+    height: min(62%, 440px);
+    max-height: calc(100% - 104px);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    box-shadow: 0 14px 32px rgba(29, 29, 31, 0.2);
+  }
+
+  .app-body.is-mobile-tools .panel-left,
+  .app-body.is-mobile-inspector .panel-right {
+    display: flex !important;
+  }
+
+  .mobile-panel-switcher {
+    position: absolute;
+    z-index: 85;
+    bottom: calc(var(--chrome-status-h, 30px) + var(--chrome-toolbar-h, 44px) + 22px);
+    left: 12px;
+    display: inline-flex;
+    gap: 4px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: 0 5px 14px rgba(29, 29, 31, 0.14);
+  }
+
+  .mobile-panel-button {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 9px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 650;
+  }
+
+  .mobile-panel-button.is-active {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .float-toolbar {
+    left: 12px;
+    right: 60px;
+    max-width: none;
+    transform: none;
+  }
 }
 
 .viz-hud-card {

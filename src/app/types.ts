@@ -35,12 +35,26 @@ import type { VisualizerHandle } from "@fp/visualizer";
 /** Editor chrome mode: 2D layout vs 3D walkthrough. */
 export type ViewMode = "layout" | "visualize";
 
+/** Transient pointer state while a dimension badge is being dragged. */
+export interface DimDragState {
+  active: boolean;
+  id: string;
+  axis: DimAxis;
+  x: number;
+  y: number;
+  lastX: number;
+  lastY: number;
+  badge: HTMLElement | null;
+  pointerId: number;
+}
+
 /** Alpine magic properties injected at runtime (optional on the factory return). */
 export interface AlpineMagic {
-  $nextTick?: (fn: () => void) => void;
-  $refs?: {
-    viewport?: HTMLElement;
-    vizMount?: HTMLElement;
+  /** Alpine provides these magic properties when it initializes #app. */
+  $nextTick: (fn: () => void) => void;
+  $refs: {
+    viewport: HTMLElement;
+    vizMount: HTMLElement;
   };
 }
 
@@ -67,6 +81,8 @@ export interface FloorPlanApp extends AlpineMagic {
   activeTool: EditorTool;
   /** layout = 2D editor; visualize = Three.js walkthrough */
   viewMode: ViewMode;
+  /** Mobile-only drawer currently open in the editor. */
+  mobilePanel: "tools" | "inspector" | null;
   /** Render every floor in one stacked 3D scene. */
   visualizeAllFloors: boolean;
   /** Pointer-lock active inside visualizer */
@@ -91,7 +107,7 @@ export interface FloorPlanApp extends AlpineMagic {
   marqueeSelection: MarqueeSelectionState;
   zoomSteps: number[];
   _suppressClearUntil?: number;
-  _dimDrag?: unknown;
+  _dimDrag?: DimDragState | null;
   _objectDragMove?: (ev: PointerEvent) => void;
   _objectDragUp?: () => void;
 
@@ -115,6 +131,7 @@ export interface FloorPlanApp extends AlpineMagic {
   readonly canRedo: boolean;
 
   init(): void;
+  framePlanAfterShow(): void;
   bootstrapFromUrl(): Promise<void>;
   syncFromLocation(): Promise<void>;
   setProjectUrl(id: string, replace?: boolean): void;
@@ -210,6 +227,7 @@ export interface FloorPlanApp extends AlpineMagic {
   floorAreaLabel(): string;
   setTool(tool: EditorTool | string): void;
   setViewMode(mode: ViewMode | string): void;
+  toggleMobilePanel(panel: "tools" | "inspector"): void;
   setVisualizeAllFloors(enabled: boolean): void;
   rebuildVisualizer(): void;
   startVisualizer(): Promise<void>;

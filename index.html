@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Floor Plan Editor</title>
       </head>
   <body>
@@ -70,7 +70,7 @@
           ></div>
 
           <div class="projects-body">
-            <div class="projects-loading" x-show="projectsLoading">
+            <div class="projects-loading" x-show="projectsLoading" role="status" aria-live="polite">
               <span class="projects-spinner" aria-hidden="true"></span>
               Loading projects…
             </div>
@@ -186,6 +186,7 @@
               type="button"
               class="btn btn-ghost btn-sm projects-back"
               @click="backToProjects()"
+              aria-label="Back to projects"
               title="Back to projects"
             >
               <span class="projects-back-chevron" aria-hidden="true">←</span>
@@ -206,13 +207,12 @@
         </div>
 
         <div class="header-center">
-          <div class="mode-pills" role="tablist" aria-label="View mode">
+          <div class="mode-pills" role="group" aria-label="View mode">
             <button
               type="button"
               class="mode-pill"
-              role="tab"
               :class="viewMode === 'layout' ? 'is-active' : ''"
-              :aria-selected="(viewMode === 'layout').toString()"
+              :aria-pressed="(viewMode === 'layout').toString()"
               @click="setViewMode('layout')"
             >
               Layout
@@ -220,9 +220,8 @@
             <button
               type="button"
               class="mode-pill"
-              role="tab"
               :class="viewMode === 'visualize' ? 'is-active' : ''"
-              :aria-selected="(viewMode === 'visualize').toString()"
+              :aria-pressed="(viewMode === 'visualize').toString()"
               @click="setViewMode('visualize')"
               title="3D view of the current floor or entire project"
             >
@@ -321,14 +320,13 @@
           >
             ?
           </button>
-          <div class="structure-tabs" role="tablist" aria-label="Building floors">
+          <div class="structure-tabs" role="group" aria-label="Building floors">
             <template x-for="floor in floors" :key="floor.id">
               <button
                 type="button"
                 class="structure-tab"
-                role="tab"
                 :class="activeFloorId === floor.id ? 'is-active' : ''"
-                :aria-selected="(activeFloorId === floor.id).toString()"
+                :aria-pressed="(activeFloorId === floor.id).toString()"
                 @click="setActiveFloor(floor.id)"
                 @dblclick="renameFloor(floor.id, prompt('Floor name', floor.name) || floor.name)"
                 x-text="floor.name"
@@ -381,8 +379,32 @@
         class="app-body"
         x-show="screen === 'editor'"
         x-cloak
-        :class="{ 'is-visualize': viewMode === 'visualize' }"
+        :class="{
+          'is-visualize': viewMode === 'visualize',
+          'is-mobile-tools': mobilePanel === 'tools',
+          'is-mobile-inspector': mobilePanel === 'inspector'
+        }"
       >
+        <div class="mobile-panel-switcher" role="group" aria-label="Editor panels" x-show="viewMode === 'layout'">
+          <button
+            type="button"
+            class="mobile-panel-button"
+            :class="mobilePanel === 'tools' ? 'is-active' : ''"
+            :aria-pressed="(mobilePanel === 'tools').toString()"
+            @click="toggleMobilePanel('tools')"
+          >
+            Tools & layers
+          </button>
+          <button
+            type="button"
+            class="mobile-panel-button"
+            :class="mobilePanel === 'inspector' ? 'is-active' : ''"
+            :aria-pressed="(mobilePanel === 'inspector').toString()"
+            @click="toggleMobilePanel('inspector')"
+          >
+            Inspector
+          </button>
+        </div>
         <!-- Left: tools + layers -->
         <aside class="panel panel-left" aria-label="Tools and layers" x-show="viewMode === 'layout'">
           <div class="panel-header">
@@ -1022,8 +1044,7 @@
                   </div>
                 </div>
                 <div class="prop-row prop-row-rot-presets">
-                  <label class="sr-only">Rotation presets</label>
-                  <div class="rot-presets">
+                  <div class="rot-presets" role="group" aria-label="Rotation presets">
                     <button type="button" class="btn-rot" title="Rotate −45°" @click="nudgeRotation(-45)">−45°</button>
                     <button type="button" class="btn-rot" title="Rotate −15°" @click="nudgeRotation(-15)">−15°</button>
                     <button type="button" class="btn-rot" title="Reset 0°" @click="setRotation(0)">0°</button>
@@ -1053,8 +1074,7 @@
                   x-show="selected.type === 'room' || selected.type === 'furniture' || selected.type === 'terrain'"
                   x-cloak
                 >
-                  <label class="sr-only">Label rotation presets</label>
-                  <div class="rot-presets">
+                  <div class="rot-presets" role="group" aria-label="Label rotation presets">
                     <button type="button" class="btn-rot" title="Label −45°" @click="nudgeLabelRotation(-45)">−45°</button>
                     <button type="button" class="btn-rot" title="Label upright" @click="setLabelRotation(0)">0°</button>
                     <button type="button" class="btn-rot" title="Label +45°" @click="nudgeLabelRotation(45)">+45°</button>
@@ -1064,7 +1084,7 @@
                 </div>
 
                 <div class="prop-row">
-                  <label for="prop-opacity">Opacity</label>
+                  <label for="prop-opacity-range">Opacity</label>
                   <div class="prop-unit prop-unit-opacity">
                     <input
                       id="prop-opacity-range"
@@ -1086,6 +1106,7 @@
                       max="100"
                       :value="opacityPercent(selected)"
                       @change="setOpacityPercent($event.target.value)"
+                      aria-label="Opacity percentage"
                     />
                     <span>%</span>
                   </div>

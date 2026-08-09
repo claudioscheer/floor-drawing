@@ -358,7 +358,7 @@ export interface DoorHingeRect {
 export interface SelectOptions {
   additive?: boolean;
   toggle?: boolean;
-  event?: Event | null;
+  event?: MouseEvent | KeyboardEvent | null;
   focus?: boolean;
 }
 

@@ -7,8 +7,6 @@
  * magic ($refs, $nextTick) are loosely checked here so strictness stays on pure
  * @fp/* libraries. Do not put domain logic in this file without types.
  */
-// @ts-nocheck
-
 import {
   CATALOG,
   createObject,
@@ -53,8 +51,18 @@ import {
 import { snapPosition } from "@fp/snap";
 import { clamp, formatArea, formatLength, pxToUnit, unitToPx } from "@fp/units";
 import type { FloorPlanApp } from "./types";
-import type { ObjectType, PlanDocument } from "@fp/types";
+import type {
+  EditorTool,
+  LayerRow,
+  ObjectType,
+  PlanDocument,
+  PlanObject,
+  PlanObjectOverrides,
+  StyleMap,
+} from "@fp/types";
 import { getAppInstance, setAppInstance } from "./instance";
+
+type FloorPlanAppData = Omit<FloorPlanApp, "$nextTick" | "$refs">;
 
 /** Debounce window for project auto-save (ms). */
 const SAVE_DEBOUNCE_MS = 1500;
@@ -80,13 +88,17 @@ function downloadJson(payload: unknown, filenameBase: string): void {
   URL.revokeObjectURL(url);
 }
 
+/** Narrow an arbitrary tool value to a catalog-backed object type. */
+function isObjectType(value: string): value is ObjectType {
+  return value in CATALOG;
+}
+
 /**
  * Alpine component factory for the floor plan editor.
  * @returns Reactive app data object bound via x-data / Alpine.data
  */
 export function floorPlanApp(): FloorPlanApp {
-
-  return {
+  const app: FloorPlanAppData & ThisType<FloorPlanApp> = {
     objects: [],
     /** Primary selection (inspector). Multi-select lives in selectedIds. */
     selectedId: null,
@@ -113,6 +125,8 @@ export function floorPlanApp(): FloorPlanApp {
 
     /** layout = 2D editor; visualize = Three.js walkthrough */
     viewMode: "layout",
+    /** Mobile-only drawer; desktop retains both persistent side panels. */
+    mobilePanel: null,
     /** Render the complete stacked project in 3D instead of only the active floor. */
     visualizeAllFloors: false,
     vizLocked: false,
@@ -272,8 +286,7 @@ export function floorPlanApp(): FloorPlanApp {
           if (!this.structureHelpKind) return;
           const t = e.target;
           if (
-            t &&
-            t.closest &&
+            t instanceof Element &&
             (t.closest(".structure-help-btn") || t.closest(".palette-tip-fixed"))
           ) {
             return;
@@ -930,6 +943,7 @@ export function floorPlanApp(): FloorPlanApp {
       const next = mode === "visualize" ? "visualize" : "layout";
       if (next === this.viewMode) return;
       this.viewMode = next;
+      this.mobilePanel = null;
       if (next === "visualize") {
         this.$nextTick(() => {
           void this.startVisualizer();
@@ -937,6 +951,14 @@ export function floorPlanApp(): FloorPlanApp {
       } else {
         this.stopVisualizer();
       }
+    },
+
+    /**
+     * Toggle a mobile editor panel without taking space from the drawing canvas.
+     * @param panel - The panel to reveal, or hide when it is already open.
+     */
+    toggleMobilePanel(panel) {
+      this.mobilePanel = this.mobilePanel === panel ? null : panel;
     },
 
     /**
@@ -986,7 +1008,7 @@ export function floorPlanApp(): FloorPlanApp {
     },
 
     isTypingTarget(el) {
-      if (!el) return false;
+      if (!(el instanceof HTMLElement)) return false;
       const tag = el.tagName;
       return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
     },
@@ -1028,7 +1050,7 @@ export function floorPlanApp(): FloorPlanApp {
         obj.type === "window" || obj.type === "door" || obj.type === "wall"
           ? Math.max(10, Math.round(14 * invZ))
           : 0;
-      const style = {
+      const style: StyleMap = {
         left: obj.x + "px",
         top: obj.y + "px",
         width: obj.width + "px",
@@ -1231,7 +1253,7 @@ export function floorPlanApp(): FloorPlanApp {
     },
 
     doorIsHorizontal(obj) {
-      return obj && obj.width >= obj.height;
+      return !!obj && obj.width >= obj.height;
     },
 
     doorHingeStartLabel(obj) {
@@ -1352,7 +1374,7 @@ export function floorPlanApp(): FloorPlanApp {
 
     /** Door / window name as a canvas badge (same style family as sizes). */
     showsNameBadge(obj) {
-      return obj && (obj.type === "door" || obj.type === "window");
+      return !!obj && (obj.type === "door" || obj.type === "window");
     },
 
     nameBadgeText(obj) {
@@ -1522,8 +1544,14 @@ export function floorPlanApp(): FloorPlanApp {
     },
 
     setTool(tool) {
+      const nextTool =
+        tool === "terrain" && !this.canPlaceTerrain() ? "select" : tool;
       this.activeTool =
-        tool === "terrain" && !this.canPlaceTerrain() ? "select" : tool || "select";
+        nextTool === "select" ||
+        nextTool === "pan" ||
+        (typeof nextTool === "string" && isObjectType(nextTool))
+          ? (nextTool as EditorTool)
+          : "select";
       const vp = this.$refs.viewport;
       if (!vp) return;
       // Keep classList in sync even when Alpine has not flushed yet
@@ -1538,7 +1566,7 @@ export function floorPlanApp(): FloorPlanApp {
 
     get isPlaceTool() {
       const t = this.activeTool;
-      return t && t !== "select" && t !== "pan";
+      return t !== "select" && t !== "pan";
     },
 
     get isPanTool() {
@@ -1554,7 +1582,8 @@ export function floorPlanApp(): FloorPlanApp {
     },
 
     paletteGhostStyle() {
-      const def = CATALOG[this.paletteDrag.type];
+      const type = this.paletteDrag.type;
+      const def = type ? CATALOG[type] : null;
       const w = def ? def.defaults.width : 80;
       const h = def ? def.defaults.height : 40;
       return {
@@ -1604,10 +1633,12 @@ export function floorPlanApp(): FloorPlanApp {
       // objects such as rooms and walls.
       if (this.isPlaceTool) return;
       // Let resize handles / dim badges own their gestures
-      if (event.target.closest && event.target.closest(".handle")) return;
-      if (event.target.closest && event.target.closest(".dim-badge")) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest(".handle")) return;
+      if (target.closest(".dim-badge")) return;
       const swing =
-        event.target.closest && event.target.closest(".door-swing-svg");
+        target.closest(".door-swing-svg");
       const swingId = swing && swing.getAttribute("data-id");
       if (swingId) {
         // The filled swing sector is an explicit door hit target.
@@ -1692,7 +1723,10 @@ export function floorPlanApp(): FloorPlanApp {
           if (!o) return null;
           return { id: pid, startX: o.x, startY: o.y };
         })
-        .filter(Boolean);
+        .filter(
+          (peer): peer is { id: string; startX: number; startY: number } =>
+            peer !== null
+        );
       if (!peers.length) return;
 
       this.objectDrag = {
@@ -1708,7 +1742,9 @@ export function floorPlanApp(): FloorPlanApp {
         peers,
       };
 
-      const el = document.querySelector('.fp-object[data-id="' + id + '"]');
+      const el = document.querySelector<HTMLElement>(
+        '.fp-object[data-id="' + id + '"]'
+      );
       if (el) {
         el.classList.add("is-dragging");
         el.setAttribute("data-dragging", "1");
@@ -1722,7 +1758,7 @@ export function floorPlanApp(): FloorPlanApp {
       }
 
       // Capture app via window so listeners stay valid across Alpine ticks
-      const onMove = (ev) => {
+      const onMove = (ev: PointerEvent) => {
         const app = getAppInstance() || this;
         if (app && typeof app.onObjectDragMove === "function") app.onObjectDragMove(ev);
       };
@@ -1780,7 +1816,9 @@ export function floorPlanApp(): FloorPlanApp {
         if (!o) continue;
         o.x = p.startX + dx;
         o.y = p.startY + dy;
-        const pel = document.querySelector('.fp-object[data-id="' + p.id + '"]');
+        const pel = document.querySelector<HTMLElement>(
+          '.fp-object[data-id="' + p.id + '"]'
+        );
         if (pel) {
           pel.style.left = o.x + "px";
           pel.style.top = o.y + "px";
@@ -1862,7 +1900,10 @@ export function floorPlanApp(): FloorPlanApp {
 
       const movable = ids
         .map((id) => this.objects.find((o) => o.id === id))
-        .filter((o) => o && o.visible !== false);
+        .filter(
+          (object): object is PlanObject =>
+            object !== undefined && object.visible !== false
+        );
       if (!movable.length) return;
 
       if (withHistory !== false) this.pushHistory();
@@ -1870,7 +1911,9 @@ export function floorPlanApp(): FloorPlanApp {
       for (const o of movable) {
         o.x = Number(o.x) + dx;
         o.y = Number(o.y) + dy;
-        const el = document.querySelector('.fp-object[data-id="' + o.id + '"]');
+        const el = document.querySelector<HTMLElement>(
+          '.fp-object[data-id="' + o.id + '"]'
+        );
         if (el) {
           el.style.left = o.x + "px";
           el.style.top = o.y + "px";
@@ -1900,12 +1943,13 @@ export function floorPlanApp(): FloorPlanApp {
       this.setTool("select");
 
       const off = this.getLabelOffset(objId, axis);
-      const badge = event.currentTarget;
-      if (badge && badge.classList) badge.classList.add("is-dragging-dim");
+      const badge =
+        event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+      badge?.classList.add("is-dragging-dim");
 
       // Capture pointer on the badge so moves keep flowing to us
       try {
-        if (badge && event.pointerId != null && badge.setPointerCapture) {
+        if (badge && event.pointerId != null) {
           badge.setPointerCapture(event.pointerId);
         }
       } catch (_) {
@@ -1927,7 +1971,7 @@ export function floorPlanApp(): FloorPlanApp {
 
       const self = this;
 
-      const onMove = (ev) => {
+      const onMove = (ev: PointerEvent) => {
         if (!self._dimDrag || !self._dimDrag.active) return;
         if (drag.pointerId != null && ev.pointerId != null && ev.pointerId !== drag.pointerId) {
           return;
@@ -1946,7 +1990,7 @@ export function floorPlanApp(): FloorPlanApp {
         self.setLabelOffset(drag.id, drag.axis, drag.x, drag.y);
       };
 
-      const onUp = (ev) => {
+      const onUp = (ev: PointerEvent) => {
         if (drag.pointerId != null && ev && ev.pointerId != null && ev.pointerId !== drag.pointerId) {
           return;
         }
@@ -1955,7 +1999,7 @@ export function floorPlanApp(): FloorPlanApp {
         window.removeEventListener("pointercancel", onUp, true);
 
         try {
-          if (drag.badge && drag.pointerId != null && drag.badge.releasePointerCapture) {
+          if (drag.badge && drag.pointerId != null) {
             drag.badge.releasePointerCapture(drag.pointerId);
           }
         } catch (_) {
@@ -2057,10 +2101,10 @@ export function floorPlanApp(): FloorPlanApp {
           typeof CSS !== "undefined" && CSS.escape
             ? CSS.escape(id)
             : String(id).replace(/"/g, '\\"');
-        const row = document.querySelector(
+        const row = document.querySelector<HTMLElement>(
           '.layer-row[data-layer-id="' + safe + '"]'
         );
-        const list = document.querySelector(".layers-list");
+        const list = document.querySelector<HTMLElement>(".layers-list");
         if (!row || !list) return;
         // Scroll only the layers list — never the window (that hid Tools)
         const rowTop = row.offsetTop;
@@ -2139,7 +2183,7 @@ export function floorPlanApp(): FloorPlanApp {
       const levelObjs = this.visibleObjects();
       const ordered = levelObjs.slice().reverse();
       const seenGroups = new Set();
-      const rows = [];
+      const rows: LayerRow[] = [];
 
       for (const obj of ordered) {
         const gid = obj.groupId;
@@ -2359,7 +2403,7 @@ export function floorPlanApp(): FloorPlanApp {
 
       this.pushHistory();
 
-      const takeIds = (kind, id) => {
+      const takeIds = (kind: string, id: string) => {
         if (kind === "group") {
           return this.objects.filter((o) => o.groupId === id).map((o) => o.id);
         }
@@ -2405,6 +2449,7 @@ export function floorPlanApp(): FloorPlanApp {
 
     onLayerDragStart(e, id, kind) {
       this.layerDrag = { active: true, id, kind };
+      if (!e.dataTransfer) return;
       e.dataTransfer.effectAllowed = "move";
       try {
         e.dataTransfer.setData("text/plain", kind + ":" + id);
@@ -2417,12 +2462,13 @@ export function floorPlanApp(): FloorPlanApp {
       e.preventDefault();
       if (!this.layerDrag.active) return;
       const { id, kind } = this.layerDrag;
+      if (!id || !kind) return;
       this.reorderLayerOnto(id, kind, targetId, targetKind);
     },
 
     onLayerDragOver(e) {
       e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
     },
 
     // --- History (undo / redo) ---
@@ -2508,6 +2554,7 @@ export function floorPlanApp(): FloorPlanApp {
       if (!this.canUndo) return;
       const current = this.captureSnapshot();
       const prev = this.historyPast.pop();
+      if (!prev) return;
       this.historyFuture.push(current);
       this.restoreSnapshot(prev);
       if (this.projectId) this.scheduleSave();
@@ -2517,6 +2564,7 @@ export function floorPlanApp(): FloorPlanApp {
       if (!this.canRedo) return;
       const current = this.captureSnapshot();
       const next = this.historyFuture.pop();
+      if (!next) return;
       this.historyPast.push(current);
       this.restoreSnapshot(next);
       if (this.projectId) this.scheduleSave();
@@ -2587,7 +2635,7 @@ export function floorPlanApp(): FloorPlanApp {
 
       const sources = ids
         .map((id) => this.objects.find((o) => o.id === id))
-        .filter(Boolean);
+        .filter((source): source is PlanObject => source !== undefined);
       if (!sources.length) return;
 
       this.pushHistory();
@@ -2595,7 +2643,7 @@ export function floorPlanApp(): FloorPlanApp {
       const offset = unitToPx(0.25, "m");
       const nextOffsets = { ...(this.labelOffsets || {}) };
       const clones = sources.map((src) => {
-        const overrides = {
+        const overrides: PlanObjectOverrides = {
           name: src.name,
           notes: src.notes ?? "",
           x: Number(src.x) + offset,
@@ -2631,7 +2679,7 @@ export function floorPlanApp(): FloorPlanApp {
       this.objects = this.objects.concat(clones);
       this.labelOffsets = nextOffsets;
       this.selectedIds = clones.map((c) => c.id);
-      this.selectedId = clones[clones.length - 1].id;
+      this.selectedId = clones.at(-1)?.id ?? null;
       this.snapGuides = { v: null, h: null, active: false };
     },
 
@@ -2891,8 +2939,7 @@ export function floorPlanApp(): FloorPlanApp {
       if (this.activeTool !== "select" || e.button !== 0) return;
       const target = e.target;
       if (
-        target &&
-        target.closest &&
+        target instanceof Element &&
         target.closest(".fp-object, .handle, .dim-badge")
       ) {
         return;
@@ -3074,13 +3121,15 @@ export function floorPlanApp(): FloorPlanApp {
         return;
       }
 
+      const target = e.target;
       const empty =
-        e.target === this.$refs.viewport ||
-        e.target.classList.contains("canvas-world") ||
-        e.target.classList.contains("grid-bg") ||
-        e.target.classList.contains("scale-bar") ||
-        e.target.classList.contains("scale-bar-line") ||
-        e.target.classList.contains("scale-bar-label");
+        target === this.$refs.viewport ||
+        (target instanceof Element &&
+          (target.classList.contains("canvas-world") ||
+            target.classList.contains("grid-bg") ||
+            target.classList.contains("scale-bar") ||
+            target.classList.contains("scale-bar-line") ||
+            target.classList.contains("scale-bar-label")));
 
       if (!empty) return;
 
@@ -3102,7 +3151,7 @@ export function floorPlanApp(): FloorPlanApp {
         this.structureHelpKind = null;
       }
       const el = event.currentTarget;
-      if (!el || typeof el.getBoundingClientRect !== "function") return;
+      if (!(el instanceof HTMLElement)) return;
       const r = el.getBoundingClientRect();
       const gap = 10;
       const tipW = 260;
@@ -3179,13 +3228,13 @@ export function floorPlanApp(): FloorPlanApp {
         pointerId: e.pointerId,
       };
 
-      const onMove = (ev) => {
+      const onMove = (ev: PointerEvent) => {
         if (!this.paletteDrag.active) return;
         this.paletteDrag.x = ev.clientX;
         this.paletteDrag.y = ev.clientY;
       };
 
-      const onUp = (ev) => {
+      const onUp = (ev: PointerEvent) => {
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
@@ -3202,6 +3251,7 @@ export function floorPlanApp(): FloorPlanApp {
     },
 
     placeFromPalette(clientX, clientY, type) {
+      if (!isObjectType(type)) return;
       if (type === "terrain" && !this.canPlaceTerrain()) return;
       const viewport = this.$refs.viewport;
       if (!viewport) return;
@@ -3267,5 +3317,8 @@ export function floorPlanApp(): FloorPlanApp {
     m(meters) {
       return unitToPx(Number(meters) || 0, "m");
     },
-  } as unknown as FloorPlanApp;
+  };
+
+  // Alpine injects $nextTick and $refs before init runs on the #app component.
+  return app as FloorPlanApp;
 }
