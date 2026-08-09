@@ -77,7 +77,6 @@ export function createObject(
         : (def.defaults.labelRotation ?? 0)
     ),
     visible: overrides.visible !== undefined ? !!overrides.visible : true,
-    locked: overrides.locked !== undefined ? !!overrides.locked : false,
     groupId:
       overrides.groupId != null && overrides.groupId !== ""
         ? String(overrides.groupId)

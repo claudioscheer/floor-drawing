@@ -215,12 +215,7 @@ export function setupInteract(appGetter: AppGetter): void {
           if (!app) return;
           const found = findObject(app, event.target);
           if (!found) return;
-          const { obj, el } = found;
-
-          if (obj.locked) {
-            gesture.mode = null;
-            return;
-          }
+          const { obj } = found;
 
           if (typeof app.pushHistory === "function") app.pushHistory();
           app.selectObject(obj.id, { focus: false });
@@ -230,7 +225,6 @@ export function setupInteract(appGetter: AppGetter): void {
           gesture.width = obj.width;
           gesture.height = obj.height;
           gesture.mode = "resize";
-          el.setAttribute("data-lock-style", "1");
         },
         move(event: ResizeMoveEvent) {
           const app = getApp();
@@ -282,10 +276,6 @@ export function setupInteract(appGetter: AppGetter): void {
           const id = gesture.id;
           if (id && app) {
             const obj = app.objects.find((o) => o.id === id);
-            const el = document.querySelector(
-              '.fp-object[data-id="' + id + '"]'
-            ) as HTMLElement | null;
-            if (el) el.removeAttribute("data-lock-style");
             if (obj) commit(app, obj);
           }
           gesture.id = null;

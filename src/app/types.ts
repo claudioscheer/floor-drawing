@@ -236,9 +236,7 @@ export interface FloorPlanApp extends AlpineMagic {
   layersView(): LayerRow[];
   toggleGroupCollapsed(groupId: string): void;
   toggleVisible(id: string): void;
-  toggleLocked(id: string): void;
   toggleGroupVisible(groupId: string): void;
-  toggleGroupLocked(groupId: string): void;
   movePeerIds(id: string): string[];
   groupSelected(): void;
   ungroupSelected(): void;

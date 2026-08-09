@@ -20,7 +20,6 @@ describe("createObject", () => {
     expect(room.width).toBe(m(4));
     expect(room.height).toBe(m(3));
     expect(room.visible).toBe(true);
-    expect(room.locked).toBe(false);
     expect(room.opacity).toBe(1);
     expect(room.id).toBe("room-1");
     expect(room.name).toBe("Room");

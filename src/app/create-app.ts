@@ -835,7 +835,6 @@ export function floorPlanApp(): FloorPlanApp {
             rotation: source.rotation,
             labelRotation: source.labelRotation,
             visible: source.visible !== false,
-            locked: !!source.locked,
             groupId: null,
             floorId,
             opacity: source.opacity,
@@ -1119,7 +1118,6 @@ export function floorPlanApp(): FloorPlanApp {
       if (this.isSelected(obj.id)) classes.push("is-selected");
       if (this.snapGuides.active && this.selectedId === obj.id) classes.push("is-snapping");
       if (this.dimsVisible(obj)) classes.push("has-dims");
-      if (obj.locked) classes.push("is-locked");
       if (obj.visible === false) classes.push("is-hidden");
       // Orientation: glass banding (window) + hit-pad axis (window/door/wall)
       if (obj.type === "window" || obj.type === "door" || obj.type === "wall") {
@@ -1674,8 +1672,6 @@ export function floorPlanApp(): FloorPlanApp {
         this.scrollLayerIntoView(id);
       }
 
-      // Locked objects select but do not move
-      if (obj.locked) return;
       if (event.button != null && event.button !== 0) return;
 
       this.startObjectDrag(event, id);
@@ -1683,7 +1679,7 @@ export function floorPlanApp(): FloorPlanApp {
 
     startObjectDrag(event, id) {
       const obj = this.objects.find((o) => o.id === id);
-      if (!obj || obj.locked) return;
+      if (!obj) return;
 
       if (this.objectDrag && this.objectDrag.active) this.endObjectDrag();
 
@@ -1693,7 +1689,7 @@ export function floorPlanApp(): FloorPlanApp {
       const peers = peerIds
         .map((pid) => {
           const o = this.objects.find((x) => x.id === pid);
-          if (!o || o.locked) return null;
+          if (!o) return null;
           return { id: pid, startX: o.x, startY: o.y };
         })
         .filter(Boolean);
@@ -1866,7 +1862,7 @@ export function floorPlanApp(): FloorPlanApp {
 
       const movable = ids
         .map((id) => this.objects.find((o) => o.id === id))
-        .filter((o) => o && !o.locked && o.visible !== false);
+        .filter((o) => o && o.visible !== false);
       if (!movable.length) return;
 
       if (withHistory !== false) this.pushHistory();
@@ -2162,7 +2158,6 @@ export function floorPlanApp(): FloorPlanApp {
               group: g,
               memberCount: members.length,
               allVisible: members.every((m) => m.visible !== false),
-              allLocked: members.every((m) => !!m.locked),
             });
           }
           const g = this.getGroup(gid);
@@ -2198,13 +2193,6 @@ export function floorPlanApp(): FloorPlanApp {
       obj.visible = obj.visible === false;
     },
 
-    toggleLocked(id) {
-      const obj = this.objects.find((o) => o.id === id);
-      if (!obj) return;
-      this.pushHistory();
-      obj.locked = !obj.locked;
-    },
-
     toggleGroupVisible(groupId) {
       const members = this.objects.filter((o) => o.groupId === groupId);
       if (!members.length) return;
@@ -2212,16 +2200,6 @@ export function floorPlanApp(): FloorPlanApp {
       const show = !members.every((m) => m.visible !== false);
       members.forEach((m) => {
         m.visible = show;
-      });
-    },
-
-    toggleGroupLocked(groupId) {
-      const members = this.objects.filter((o) => o.groupId === groupId);
-      if (!members.length) return;
-      this.pushHistory();
-      const lock = !members.every((m) => !!m.locked);
-      members.forEach((m) => {
-        m.locked = lock;
       });
     },
 
@@ -2627,7 +2605,6 @@ export function floorPlanApp(): FloorPlanApp {
           rotation: src.rotation,
           labelRotation: src.labelRotation,
           visible: src.visible !== false,
-          locked: !!src.locked,
           // Fresh copy is not in the source group
           groupId: null,
           floorId: src.floorId || this.activeFloorId || "",

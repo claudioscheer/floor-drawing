@@ -26,7 +26,6 @@ function rect(
     rotation: partial.rotation || 0,
     labelRotation: 0,
     visible: true,
-    locked: false,
     groupId: null,
     floorId: partial.floorId ?? "floor-1",
     opacity: 1,

@@ -660,12 +660,6 @@ async function main() {
       const shown = app.objects.find((o) => o.id === delId);
       out.show = shown && shown.visible !== false;
 
-      // lock
-      app.toggleLocked(delId);
-      out.lock = app.objects.find((o) => o.id === delId).locked === true;
-      app.toggleLocked(delId);
-      out.unlock = app.objects.find((o) => o.id === delId).locked === false;
-
       // group + move peers
       const a = app.objects.find((o) => o.id === delId);
       const b = app.createObject("room", {

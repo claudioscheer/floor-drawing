@@ -18,7 +18,8 @@ import {
 /** Normalize one stored plan object. */
 function normalizePlanObject(raw: unknown): PlanObject | null {
   if (!raw || typeof raw !== "object") return null;
-  const object = raw as PlanObject & { type: string };
+  const object = { ...(raw as PlanObject & { type: string; locked?: unknown }) };
+  delete object.locked;
   const name = typeof object.name === "string" ? object.name : "";
   return {
     ...object,

@@ -405,7 +405,9 @@
                     @blur="hidePaletteTip()"
                     aria-label="Select. Click objects to select them. Drag to move."
                   >
-                    <span class="tool-glyph tool-glyph-select" aria-hidden="true"></span>
+                    <span class="tool-glyph tool-glyph-select" aria-hidden="true">
+                      <img class="select-icon" src="/icons/select-cursor.webp" alt="" />
+                    </span>
                     <span class="palette-label">Select</span>
                   </button>
                 </li>
@@ -421,7 +423,9 @@
                     @blur="hidePaletteTip()"
                     aria-label="Hand. Pan the canvas by dragging."
                   >
-                    <span class="tool-glyph tool-glyph-pan" aria-hidden="true"></span>
+                    <span class="tool-glyph tool-glyph-pan" aria-hidden="true">
+                      <img class="hand-icon" src="/icons/hand-cursor.webp" alt="" />
+                    </span>
                     <span class="palette-label">Hand</span>
                   </button>
                 </li>
@@ -537,7 +541,6 @@
                     'is-indented': row.kind === 'object' && row.indented,
                     'is-group': row.kind === 'group',
                     'is-hidden-row': row.kind === 'object' && row.obj.visible === false,
-                    'is-locked-row': row.kind === 'object' && row.obj.locked,
                   }"
                   draggable="true"
                   @dragstart="onLayerDragStart($event, row.id, row.kind)"
@@ -571,16 +574,10 @@
                         @click.stop="toggleGroupVisible(row.id)"
                         :title="row.allVisible ? 'Hide group' : 'Show group'"
                       >
-                        👁
-                      </button>
-                      <button
-                        type="button"
-                        class="layer-icon-btn"
-                        :class="row.allLocked ? 'is-on' : ''"
-                        @click.stop="toggleGroupLocked(row.id)"
-                        :title="row.allLocked ? 'Unlock group' : 'Lock group'"
-                      >
-                        🔒
+                        <svg class="layer-state-icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M2.5 12s3.4-5 9.5-5 9.5 5 9.5 5-3.4 5-9.5 5-9.5-5-9.5-5Z" />
+                          <circle cx="12" cy="12" r="2.5" />
+                        </svg>
                       </button>
                     </div>
                   </template>
@@ -601,16 +598,10 @@
                         @click.stop="toggleVisible(row.id)"
                         :title="row.obj.visible === false ? 'Show' : 'Hide'"
                       >
-                        👁
-                      </button>
-                      <button
-                        type="button"
-                        class="layer-icon-btn"
-                        :class="row.obj.locked ? 'is-on' : ''"
-                        @click.stop="toggleLocked(row.id)"
-                        :title="row.obj.locked ? 'Unlock' : 'Lock'"
-                      >
-                        🔒
+                        <svg class="layer-state-icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M2.5 12s3.4-5 9.5-5 9.5 5 9.5 5-3.4 5-9.5 5-9.5-5-9.5-5Z" />
+                          <circle cx="12" cy="12" r="2.5" />
+                        </svg>
                       </button>
                     </div>
                   </template>
@@ -866,7 +857,7 @@
               @click="setTool('select')"
               title="Select (V)"
             >
-              <span class="tool-icon" aria-hidden="true">↖</span>
+              <img class="tool-icon select-icon" src="/icons/select-cursor.webp" alt="" aria-hidden="true" />
               Select
             </button>
             <button
@@ -876,7 +867,7 @@
               @click="setTool('pan')"
               title="Hand — pan canvas (H). Scroll pans · ⌘/Ctrl+scroll zooms."
             >
-              <span class="tool-icon" aria-hidden="true">✋</span>
+              <img class="tool-icon hand-icon" src="/icons/hand-cursor.webp" alt="" aria-hidden="true" />
               Hand
             </button>
             <span class="tool-divider" aria-hidden="true"></span>

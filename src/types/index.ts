@@ -106,10 +106,9 @@ export interface PlanObject extends Rect {
   /**
    * Center label angle in world space (0 = upright).
    * Local CSS rotation = labelRotation − object.rotation.
-   */
+  */
   labelRotation: number;
   visible: boolean;
-  locked: boolean;
   groupId: string | null;
   /** Owning building floor. */
   floorId: string;
@@ -316,7 +315,6 @@ export type LayerRow =
       group: Group;
       memberCount: number;
       allVisible: boolean;
-      allLocked: boolean;
     }
   | {
       kind: "object";

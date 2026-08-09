@@ -36,7 +36,6 @@ const sampleObject = {
   rotation: 0,
   labelRotation: 0,
   visible: true,
-  locked: false,
   groupId: null,
   floorId: structure.floors[0].id,
   opacity: 1,
@@ -79,6 +78,13 @@ describe("emptyPlanDocument / normalizePlanDocument", () => {
     expect(doc.showDimensionsGlobal).toBe(true);
     expect(doc.snapToFloorBelow).toBe(true);
     expect(doc.zoom).toBe(0.5);
+  });
+
+  it("drops legacy object locks", () => {
+    const doc = normalizePlanDocument({
+      objects: [{ ...sampleObject, locked: true }],
+    });
+    expect(doc.objects[0]).not.toHaveProperty("locked");
   });
 
   it("migrates legacy type floor to room or furniture", () => {

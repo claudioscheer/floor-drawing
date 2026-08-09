@@ -18,7 +18,6 @@ function room(name: string): PlanObject {
     rotation: 0,
     labelRotation: 0,
     visible: true,
-    locked: false,
     groupId: null,
     floorId: "floor-1",
     opacity: 1,
