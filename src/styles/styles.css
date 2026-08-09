@@ -132,8 +132,20 @@ button {
   width: 28px;
   min-width: 28px;
   padding: 0;
-  font-size: 14px;
   line-height: 1;
+}
+
+.history-icon {
+  display: block;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
 }
 
 .brand {
