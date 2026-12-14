@@ -16,5 +16,12 @@ server/generated/
 
 dist/
 
+# Intent-model training environment and generated artifacts
+nlu/.venv/
+nlu/output/
+nlu/**/__pycache__/
+**/__pycache__/
+corpus/floor-commands.sqlite
+
 
 /src/generated/prisma

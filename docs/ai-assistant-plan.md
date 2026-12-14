@@ -1,13 +1,135 @@
 # AI-assisted plan editing: implementation plan
 
+## Current command rules
+
+English, Portuguese, and Spanish follow the same rules. The closed list is in
+`corpus/actions.ts`. Which add each selection can take is in
+`corpus/selection-rules.ts`.
+
+Sizes are centimetres. 1 cm is 1 world pixel. 100 cm is 1 m.
+
+The model proposes one JSON command. The JSON keeps the number and the unit
+written in the sentence. Editor rules still decide whether that command runs,
+and they convert the size to centimetres.
+
+A floor is a building story. A room is a slab.
+
+### Commands
+
+| Action | Needs a selection | What it does |
+| --- | --- | --- |
+| addObject | No | Add a terrain, room, wall, door, window, or piece of furniture |
+| addFloor | No | Add a building story |
+| renameFloor | No | Rename the current story |
+| deleteFloor | No | Delete the current story |
+| resize | Yes | Change the width or depth of the selection |
+| rename | Yes | Rename the selection |
+| rotate | Yes | Rotate the selection |
+| delete | Yes | Delete the selection |
+| duplicate | Yes | Duplicate the selection |
+
+Resize, rename, rotate, delete, and duplicate change the selected object.
+They need a selection. A positive angle is clockwise. A left turn is negative.
+Rename with a selection and no new name asks for the name. With nothing
+selected, the reply asks which object.
+
+"Delete this" deletes the selection. "Delete this floor" deletes the story.
+"Rename the floor to Ground" renames the story. A selected object does not
+change those two floor commands.
+
+### What each selection can take
+
+| Selection | Can add | Cannot add |
+| --- | --- | --- |
+| Nothing | Terrain, room, wall, door, window, furniture, or a floor | Resize, rename, rotate, delete, or duplicate. Ask which object. |
+| Terrain | A floor. A room or a piece of furniture, if it fits. | A wall, a door, a window, or another terrain. |
+| Room | Furniture, a wall, a door, or a window, if it fits. | A terrain or another room. A floor, unless the sentence says it is a new story. |
+| Wall | A door or a window, if it fits. | Furniture, a room, a floor, or a terrain. |
+| Door | Nothing | Any new object, including a sofa, a room, a floor, a wall, a window, a terrain, or another door. |
+| Window | Nothing | The same list as a door. |
+| Furniture | Another piece of furniture, if it fits. The new piece is a separate object. | A floor, a room, a wall, a door, a window, or a terrain. |
+
+Every selection can still resize, rename, rotate, delete, or duplicate itself
+when the sentence asks for that edit and the size or angle is clear.
+
+A host size does not make a forbidden pair legal. "Add a sofa" with a door
+selected is rejected because the selection is a door.
+
+### Size
+
+Compare the request with the host when the sentence or the host fields give a
+host size.
+
+The request fits when its width and its depth are each less than or equal to
+the host. One larger side is enough to reject it. A 10 m by 10 m sofa fits in
+a 10 m by 10 m room. A 24 m by 9 m sofa does not.
+
+"Add a sofa" names no request size. The host size alone does not mean the sofa
+is too big. A missing size on a new object is allowed. The editor uses the
+catalog default.
+
+Bare numbers below 10 are metres. Bare numbers of 10 or more are centimetres.
+`2,4 m`, `2.4 m`, `240 cm`, `2m40`, and `2 m 40 cm` are the same length when
+the unit is clear.
+
+Feet are not a unit we apply. We suggest the centimetre value and wait. 6 ft
+by 3 ft is 183 cm by 91 cm.
+
+### Vertical size
+
+`width` and `depth` are the plan. `height` is the vertical size, in the unit
+the sentence wrote.
+
+A terrain is a flat area, so it has width and depth. A height on a terrain
+is unsupported.
+
+A room, a piece of furniture, and a wall have width, depth, and height.
+A door and a window have a width and a height. The wall supplies the thickness.
+A building story can name a height when the sentence gives one.
+
+"4 m by 3 m by 2.7 m", "2.7 m high", and "2,7 m de altura" are that vertical size.
+
+### How we answer
+
+| Answer | When |
+| --- | --- |
+| Do it | The operation is allowed for that selection, and the size and object are clear. |
+| Ask first | The guess is close. A short typo. A size in feet. |
+| Ask for the missing piece | No selection, no object, no size, no angle, or no new name. |
+| Ask, and do not guess | The words can mean two operations. A floor on a room, unless the sentence says it is a new story. |
+| Reject the pair | The operation is in the Cannot column for that selection. |
+| Reject the size | The request is larger than the host on either side. |
+| Refuse | The operation is outside the command list. "What can you do?" lists the commands above. |
+
+### Outside this command list
+
+Stairs, elevators, ramps, curved or L-shaped walls, pipes, outlets, paint,
+materials, cost, zoom, undo, redo, and export.
+
+Greetings, nonsense, and requests that are not plan edits get a refusal.
+
+Group, ungroup, move, and a door or window that is structurally hosted on a
+wall are later editor work. They are described below. They are not commands
+in the current corpus.
+
+### Still open
+
+- The parser does not yet read a spoken length such as "two point four meters". On that sentence the JSON model wrote the width as 240 cm.
+- The parser does not yet read a single side such as "3 m wide" or "4 m long". The JSON model read "make this 3 m wide" and "please set the chosen piece to 3.5 m wide" as a resize of that one side.
+- `addFloor` does not store a size when the sentence includes one. The JSON proposal for "add a floor with 12 m by 10 m" includes those two sizes.
+
+## Later architecture
+
+The sections below are later work. They are not the current command list.
+
 ## Goal
 
 Let people request plan edits in natural language while keeping every change
-bounded, inspectable, reversible, and geometrically valid. The assistant is a
-planner that proposes editor actions; it must never receive permission to write
-arbitrary project JSON or mutate the live Alpine state directly.
+bounded, inspectable, reversible, and geometrically valid. The assistant
+proposes editor actions. It has no permission to write arbitrary project JSON
+or to mutate the live Alpine state directly.
 
-The first release should make short requests such as these reliable:
+Later requests, after the editor can support them:
 
 - "Group the selected layers as Kitchen"
 - "Move the selected sofa 50 cm to the right"
@@ -15,29 +137,29 @@ The first release should make short requests such as these reliable:
 - "Add a 1.2 m window to the selected wall"
 - "Create a 4 by 3 metre bedroom here"
 
+The last three are already in the current command list when the selection and
+the size allow them.
+
 ## Product boundary
 
-Users may ask in free text, but the application only applies actions in a
-versioned capability catalog. An unsupported request receives a clear answer
-and, where appropriate, the nearest supported alternative. For example, the
-assistant must not fake a real staircase from rectangles; stairs require a
-dedicated domain model, geometry rules, floor connections, and 3D rendering.
+Users may ask in free text. The application applies only actions in the
+command list above. An unsupported request receives a refusal and, where a
+near supported object exists, a suggestion. Stairs need their own object type,
+geometry, floor connections, and 3D rendering.
 
-### Initial capabilities
+### Later capabilities
 
 | Capability | Action(s) | Notes |
 | --- | --- | --- |
-| Layer organization | group, ungroup, renameGroup | Groups retain the current layer-group semantics; they are not compound objects. |
-| Object edits | move, resize, rotate, rename, duplicate, delete | Respect the active floor, locks, and catalog minimum sizes. |
-| Rectangular spaces | createRoom | Creates the existing rectangular `room` object, not a fully enclosed architectural room. |
-| Catalog placement | createObject | Limited to existing catalog types and known names/defaults. |
-| Openings | createOpening, moveOpening, resizeOpening | Enable only after host-wall and overlap validation is implemented. |
+| Layer organization | group, ungroup, renameGroup | Groups keep the current layer-group semantics. They are not compound objects. |
+| Object edits | move, plus the current resize, rotate, rename, duplicate, and delete | Respect the active floor, locks, and catalog minimum sizes. |
+| Openings | createOpening, moveOpening, resizeOpening | Enable only after host-wall and overlap validation exist. |
 
-### Explicitly unsupported in the first release
+### Still unsupported when that work starts
 
 - Stairs and vertical circulation
 - Curved, angled, or non-rectangular room boundaries
-- A complete architectural room generator (walls, openings, topology, code rules)
+- A complete architectural room generator
 - Electrical, plumbing, structural, or code-compliance claims
 - Direct arbitrary document patches
 

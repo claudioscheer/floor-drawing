@@ -13,6 +13,8 @@
     "test:unit": "vitest run",
     "test:e2e": "node tests/e2e/smoke.mjs",
     "test:all": "vitest run && node tests/e2e/smoke.mjs",
+    "corpus:build": "NODE_OPTIONS='--disable-warning=ExperimentalWarning' tsx corpus/build.ts",
+    "intent:demo": "nlu/.venv/bin/python nlu/serve.py",
     "server": "tsx server/src/index.ts",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",

@@ -1,0 +1,8 @@
+# Install torch from the CUDA wheel index, then the rest:
+#   uv pip install --python nlu/.venv/bin/python torch --index-url https://download.pytorch.org/whl/cu128
+#   uv pip install --python nlu/.venv/bin/python -r nlu/requirements.txt
+transformers
+sentencepiece
+protobuf
+scikit-learn
+pytest
