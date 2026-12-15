@@ -1008,7 +1008,6 @@ dialog input,
 }
 .stage:has(.highlight) .roomname {
   opacity: 0.35;
-  pointer-events: none;
 }
 .stage:has(.highlight) [data-id]:has(.highlight) .roomname {
   opacity: 1;
@@ -1032,4 +1031,394 @@ dialog input,
 }
 .editor:focus {
   outline: none;
+}
+.language {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #46564e;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 9px;
+  border-radius: 9px;
+}
+.language select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.language:hover,
+.language:focus-within {
+  background: var(--soft);
+  color: var(--green);
+}
+.language:focus-within {
+  outline: 2px solid var(--green);
+}
+.floors > button + button {
+  position: relative;
+  border: 0;
+  border-radius: 8px;
+  margin-left: 7px;
+}
+.floors > button + button:before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  height: 18px;
+  width: 1px;
+  background: var(--line);
+}
+.styles {
+  padding: 0;
+}
+.styles select {
+  appearance: none;
+  padding: 12px 42px 12px 15px;
+  background: transparent;
+  width: 100%;
+  border-radius: inherit;
+}
+.styles svg {
+  position: absolute;
+  pointer-events: none;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.assistant {
+  width: min(500px, 56vw);
+}
+.assistant form {
+  padding: 8px 9px 8px 17px;
+  border-radius: 18px;
+  gap: 11px;
+  transition: box-shadow 0.18s;
+}
+.assistant form:focus-within {
+  box-shadow:
+    0 0 0 2px #33795f,
+    0 6px 22px #284e3826;
+}
+.assistant input {
+  min-width: 0;
+  font-size: 15px;
+  padding: 7px 0;
+  outline: none;
+}
+.assistant input:focus-visible {
+  outline: none;
+}
+.assistant .target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 28%;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.assistant form button {
+  width: 37px;
+  height: 37px;
+  flex: none;
+}
+.assistant form button:disabled {
+  background: #e1ebe4;
+  color: #47725f;
+  opacity: 1;
+}
+.proposal .row {
+  flex-wrap: wrap;
+}
+.prediction {
+  color: #314039;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 13px;
+  margin: auto auto 9px;
+  border-radius: 12px;
+  background: white;
+  box-shadow: var(--shadow);
+  font-size: 12px;
+}
+.prediction summary {
+  cursor: pointer;
+}
+.prediction code {
+  display: block;
+  text-align: left;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+  max-height: 85px;
+  overflow: auto;
+}
+.props {
+  padding: 17px 18px;
+  width: 264px;
+  gap: 16px;
+  border-radius: 17px;
+}
+.props h3 {
+  font-size: 17px;
+  text-transform: none;
+}
+.props .row:first-child {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.props .row:first-child button {
+  padding: 5px;
+  color: var(--muted);
+}
+.props label,
+.finish,
+.area {
+  font-size: 13px;
+  font-weight: 550;
+  color: #525f57;
+}
+.props input {
+  margin-top: 7px;
+  border-radius: 9px;
+  background: #fafbf9;
+  font-size: 14px;
+  font-weight: 500;
+}
+.measures {
+  display: flex;
+  gap: 10px;
+}
+.size {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+.size > div {
+  position: relative;
+}
+.size input {
+  padding-right: 27px;
+}
+.size button {
+  position: absolute;
+  right: 4px;
+  bottom: 6px;
+  padding: 5px;
+  color: var(--green);
+  background: #e6efe9;
+  visibility: hidden;
+}
+.size:focus-within button {
+  visibility: visible;
+}
+.size input:focus,
+.props input:focus {
+  outline: none;
+  border-color: #397960;
+  box-shadow: 0 0 0 3px #21614c1c;
+  background: white;
+}
+.area {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.area b {
+  font-weight: 600;
+  color: #24382d;
+}
+.swatches {
+  justify-content: space-between;
+  padding: 11px 2px 2px;
+}
+.swatches button {
+  width: 27px;
+  height: 27px;
+  box-shadow: inset 0 0 0 1px #27392d1a;
+}
+.swatches button[aria-pressed="true"] {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.property-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+  margin: 0 -4px -6px;
+  flex-wrap: wrap;
+}
+.property-actions button {
+  font-size: 13px;
+  padding: 7px;
+  gap: 5px;
+}
+.handles * {
+  vector-effect: non-scaling-stroke;
+}
+.handles .outline {
+  fill: none;
+  stroke: #1c7355;
+  stroke-width: 2;
+  pointer-events: none;
+}
+.handles line,
+.handles .hit {
+  stroke: transparent;
+  stroke-width: 13;
+  fill: transparent;
+  pointer-events: stroke;
+}
+.handles .dot {
+  stroke: #1c7355;
+  stroke-width: 10;
+  fill: white;
+}
+.handles .core {
+  stroke: white;
+  stroke-width: 6;
+  fill: white;
+}
+.handles g:hover .dot {
+  stroke-width: 14;
+}
+.handles g:hover .core {
+  stroke-width: 9;
+}
+.handles .hit {
+  stroke-width: 20;
+  pointer-events: all;
+}
+.stage:has(.handles) .highlight {
+  stroke: none;
+  fill: #3b815916;
+}
+.stage [data-opening] rect:first-child {
+  stroke: transparent;
+  stroke-width: 10;
+  vector-effect: non-scaling-stroke;
+}
+@media (max-width: 1060px) {
+  .editor .nav small {
+    display: none;
+  }
+  .tabs button {
+    padding-inline: 9px;
+  }
+  .editor .segment button {
+    padding-inline: 11px;
+  }
+}
+@media (max-width: 850px) {
+  .editor .nav .control span {
+    display: none;
+  }
+  .editor .nav .language {
+    padding: 6px;
+  }
+  .editor .nav .control {
+    margin-left: 0;
+  }
+  .editor .nav .segment button {
+    padding-inline: 7px;
+  }
+  .projectName {
+    width: 110px;
+  }
+}
+@media (max-width: 650px) {
+  .assistant {
+    width: 94vw;
+  }
+  .assistant form {
+    gap: 7px;
+    padding: 7px 8px 7px 13px;
+  }
+  .assistant input {
+    font-size: 14px;
+  }
+  .gallery nav {
+    gap: 9px;
+    margin-left: 5px;
+  }
+  .gallery .language {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .language svg {
+    display: none;
+  }
+  .editor .nav {
+    gap: 1px;
+  }
+  .editor .segment {
+    padding-inline: 6px;
+  }
+  .styles {
+    width: auto;
+  }
+  .styles select {
+    padding: 12px 30px 12px 10px;
+    font-size: 13px;
+  }
+  .styles svg {
+    right: 8px;
+  }
+  .floors > button {
+    font-size: 13px;
+    padding-inline: 6px;
+  }
+  .props {
+    top: 59px;
+    max-height: 35%;
+    padding: 12px;
+    gap: 10px;
+    width: 238px;
+  }
+  .props .row:first-child {
+    padding-bottom: 5px;
+  }
+  .size input {
+    font-size: 13px;
+    padding-left: 6px;
+  }
+  .rail button {
+    font-size: 9px;
+  }
+}
+@media (max-width: 410px) {
+  .gallery .avatar {
+    display: none;
+  }
+  .gallery .nav .divider {
+    display: none;
+  }
+  .gallery .nav nav {
+    margin-left: auto;
+  }
+  .actions .tabs button {
+    padding: 8px 6px;
+  }
+  .gallery .nav .grow {
+    flex: 0;
+  }
+  .gallery .nav {
+    gap: 9px;
+  }
+}
+@media (min-width: 651px) {
+  .props.opposite {
+    left: 112px;
+    right: auto;
+  }
+}
+@media (max-width: 650px) {
+  .props {
+    max-height: calc(36% - 30px);
+  }
 }

@@ -94,7 +94,7 @@ Prefer [in-browser inference](adr/0004-browser-inference.md). Download the model
 
 Benchmark realistic requests in all three languages before another training run. Expand training coverage for multiple selections, spatial relationships, contextual changes and vertical measurements. Compare any retrained model with the original on independently written requests held out from training.
 
-The [earlier assistant plan](ai-assistant-plan.md) describes command rules. The local Python demo can interpret a request using a selected object type and optional dimensions. The editor still needs to connect that interpretation to actual objects, check the proposed geometry and apply the change.
+The [earlier assistant plan](ai-assistant-plan.md) describes command rules. The local Python demo can interpret a request using a selected object type and optional dimensions. The browser prototype now passes the selected type to the exported model and checks a subset of its commands before previewing them.
 
 ### Contextual editing goals
 
@@ -122,6 +122,12 @@ We also tried the following requests directly with the local Python predictor. T
 | Same wall | Add two evenly spaced windows | Reported an incompatible selection and lost the count and spacing |
 | Room | Make this 2.7 m high | Proposed a width of 270 cm |
 
+### Browser checkpoint check
+
+We ran the same 16 probes in Chromium against the quantized export. All responses parsed as JSON, 15 had the expected outcome and nine matched the full expected command. The six height cases still failed. Another case changed the unit while preserving the length. The first request took 8.2 seconds including initialization from the local preview server. Median inference time was 1.3 seconds on this machine.
+
+With a window selected, "reduce the size of the window to 1m" produced the correct width and the browser test verified the applied measurement. The model misread "Move it 30 cm left" as a resize. The editor labels its local correction and keeps the model prediction visible for inspection.
+
 ### Future work
 
 - [ ] Explore layout generation after simple and contextual edits work reliably. Define how to represent multiple spaces, dimensions and relationships, then test placement and geometry checks. The current [action list](../corpus/actions.ts) expresses one command at a time.
@@ -129,7 +135,7 @@ We also tried the following requests directly with the local Python predictor. T
 
 ## Prototype review
 
-Use Forma as the working name. Start with a blank canvas or editable examples, without a required tutorial. Offer Furnished by default, Technical for measurement work and Presentation for a clean view. Keep the assistant compact, show its current selection and offer a history of previous requests. The first prototype demonstrates the interaction with local rules.
+Use Forma as the working name. Start with a blank canvas or editable examples, without a required tutorial. Offer Furnished by default, Technical for measurement work and Presentation for a clean view. Keep the assistant compact, show its current selection and offer a history of previous requests. The prototype runs the exported model in a worker and labels any rule-based correction.
 
 Check these targets with first-time users. We have yet to measure them.
 

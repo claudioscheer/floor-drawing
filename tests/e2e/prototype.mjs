@@ -24,8 +24,64 @@ try {
   await page.getByLabel("Search").fill("Willow");
   assert.equal(await page.locator("article").count(), 1);
   await button("Open Willow House");
-  await page.getByText("Living room", { exact: true }).click();
   const width = page.getByLabel("Width", { exact: true });
+  async function resize(edge, dx, dy) {
+    const box = await page
+      .locator('[data-resize="' + edge + '"] .hit')
+      .boundingBox();
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 6 });
+    await page.mouse.up();
+  }
+  await page.locator("[data-opening=window]").first().click();
+  const request = page.getByLabel("Describe a change");
+  await request.fill("reduce the size of the window to 1m");
+  await request.press("Enter");
+  await page.locator(".prediction").waitFor({ timeout: 30000 });
+  const actual = JSON.parse(
+    await page.locator(".prediction code").textContent(),
+  );
+  assert.equal(actual.command.action, "resize");
+  assert.deepEqual(actual.command.width, { value: 1, unit: "m" });
+  assert.doesNotMatch(
+    await page.locator(".prediction").textContent(),
+    /Local rule/,
+  );
+  await button("Apply");
+  assert.equal(await width.inputValue(), "1 m");
+  await resize("e", 25, 0);
+  assert.ok(parseFloat(await width.inputValue()) > 1);
+  await title("Undo");
+  await title("Undo");
+  const language = page.getByLabel("Language");
+  await language.selectOption("pt-BR");
+  await page.reload();
+  await page.getByText("Térreo", { exact: true }).waitFor();
+  await page.locator("[data-item=Sofa]").click();
+  assert.equal(
+    await page.getByLabel("Largura", { exact: true }).inputValue(),
+    "2,35 m",
+  );
+  await resize("se", 30, 20);
+  assert.notEqual(
+    await page.getByLabel("Largura", { exact: true }).inputValue(),
+    "2,35 m",
+  );
+  assert.notEqual(
+    await page.getByLabel("Profundidade", { exact: true }).inputValue(),
+    "0,94 m",
+  );
+  await title("Desfazer");
+  await language.selectOption("es");
+  await page.getByText("Planta baja", { exact: true }).waitFor();
+  await language.selectOption("en");
+  await page.getByText("Living room", { exact: true }).click();
+  await resize("e", 15, 0);
+  await page.getByText(/Kitchen changes/).waitFor();
+  await button("Cancel");
   await width.fill("5,4 m");
   await width.press("Enter");
   await page.getByText(/Kitchen changes/).waitFor();
@@ -40,6 +96,8 @@ try {
   const input = page.getByLabel("Describe a change");
   await input.fill("Move it 30 cm left");
   await input.press("Enter");
+  await page.locator(".prediction").waitFor({ timeout: 30000 });
+  await page.getByText(/Local rule/).waitFor();
   await button("Apply");
   await title("Close");
   await button("3D");

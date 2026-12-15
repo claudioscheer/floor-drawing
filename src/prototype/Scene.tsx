@@ -1,3 +1,4 @@
+import { useLanguage } from "./language";
 import { useCallback, useState } from "react";
 import type { Floor } from "@fp/types";
 import * as T from "three";
@@ -13,6 +14,7 @@ export default function Scene({
   floor: Floor;
   walk: boolean;
 }) {
+  const { t } = useLanguage();
   const [error, E] = useState(false);
   const attach = useCallback(
     (node: HTMLDivElement | null) => {
@@ -148,11 +150,13 @@ export default function Scene({
   return (
     <div ref={attach} className="scene">
       <span>
-        {error
-          ? "WebGL is unavailable on this device. Switch to 2D."
-          : walk
-            ? "Drag to look around · WASD or arrow keys to move"
-            : "Drag to orbit · Scroll to zoom"}
+        {t(
+          error
+            ? "WebGL is unavailable on this device. Switch to 2D."
+            : walk
+              ? "Drag to look around · WASD or arrow keys to move"
+              : "Drag to orbit · Scroll to zoom",
+        )}
       </span>
     </div>
   );

@@ -25,3 +25,4 @@ corpus/floor-commands.sqlite
 
 
 /src/generated/prisma
+/public/model/

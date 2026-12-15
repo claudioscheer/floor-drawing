@@ -6,3 +6,7 @@ sentencepiece
 protobuf
 scikit-learn
 pytest
+
+# Browser export
+onnx
+onnxruntime

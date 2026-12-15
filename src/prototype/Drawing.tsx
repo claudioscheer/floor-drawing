@@ -1,10 +1,13 @@
+import { useLanguage } from "./language";
+import { catalog } from "./plan";
 import type { Floor, Item, Opening, Room } from "@fp/types";
 import { bounds, walls } from "./plan";
 import type { ReactNode } from "react";
 
 /** A furniture symbol in local plan coordinates, cm. */
 export function SymbolView({ i }: { i: Item }) {
-  const { kind: k, w, h, color: c } = i;
+  const { kind: k, color: c } = i;
+  const [w, h] = catalog[k];
   const rect = (
     x: number,
     y: number,
@@ -25,7 +28,12 @@ export function SymbolView({ i }: { i: Item }) {
   const white = "#fffaf1";
   const seats = k === "Armchair" ? 1 : 3;
   return (
-    <g stroke="#443d345e" strokeWidth="1.6" className="symbol">
+    <g
+      transform={`scale(${i.w / w} ${i.h / h})`}
+      stroke="#443d345e"
+      strokeWidth="1.6"
+      className="symbol"
+    >
       {k === "Plant" ? (
         <>
           {Array.from({ length: 13 }, (_, n) => (
@@ -121,6 +129,7 @@ export function SymbolView({ i }: { i: Item }) {
 export function Cut({ o }: { o: Opening }) {
   return (
     <g
+      data-opening={o.kind}
       data-id={o.id}
       transform={
         "translate(" +
@@ -190,6 +199,7 @@ export function Drawing({
   selected?: string;
   children?: ReactNode;
 }) {
+  const { label, number } = useLanguage();
   const b = bounds(floor);
   const active = (r: Item | Room | Opening) => r.id === selected;
   return (
@@ -256,7 +266,14 @@ export function Drawing({
         <g key={o.id}>
           <Cut o={o} />
           {active(o) && (
-            <circle className="highlight" cx={o.x} cy={o.y} r={o.w / 2 + 10} />
+            <rect
+              className="highlight"
+              transform={`translate(${o.x} ${o.y}) rotate(${o.vertical ? 90 : 0})`}
+              x={-o.w / 2}
+              y={-9}
+              width={o.w}
+              height={18}
+            />
           )}
         </g>
       ))}
@@ -287,10 +304,10 @@ export function Drawing({
                 fill="#ffffffdf"
               />
               <text fontSize={22} fontWeight={700} textAnchor="middle" y="-7">
-                {r.name.slice(0, 16)}
+                {label(r.name).slice(0, 16)}
               </text>
               <text textAnchor="middle" y="17" fontSize="17">
-                {+((r.w * r.h) / 10000).toFixed(1)} m²
+                {number(+((r.w * r.h) / 10000).toFixed(1))} m²
               </text>
             </g>
           )}

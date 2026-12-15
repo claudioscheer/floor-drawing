@@ -1,5 +1,5 @@
 import type { Floor, Piece } from "@fp/types";
-import { walls } from "./plan";
+import { catalog, walls } from "./plan";
 /** Convert one plan to solid pieces. Heights are cut down for dollhouse views. */
 export function pieces(f: Floor, full = false): Piece[] {
   const all: Piece[] = [];
@@ -75,7 +75,10 @@ export function pieces(f: Floor, full = false): Piece[] {
     run(cursor, b + 7);
   }
   for (const i of f.items) {
-    const { kind: k, w, h, color: c, angle } = i;
+    const { kind: k, color: c, angle } = i;
+    const [w, h] = catalog[k];
+    const scaleX = i.w / w,
+      scaleY = i.h / h;
     const t = (angle * Math.PI) / 180,
       cos = Math.cos(t),
       sin = Math.sin(t);
@@ -91,12 +94,14 @@ export function pieces(f: Floor, full = false): Piece[] {
       rot = 0,
       shape: Piece["shape"] = "box",
     ) {
+      x *= scaleX;
+      y *= scaleY;
       part(
         i.x + x * cos - y * sin,
         i.y + x * sin + y * cos,
         z,
-        width,
-        depth,
+        width * scaleX,
+        depth * scaleY,
         height,
         col,
         angle + rot,

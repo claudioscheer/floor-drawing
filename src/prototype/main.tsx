@@ -1,3 +1,4 @@
+import { Language, useLanguage } from "./language";
 // Forma prototype. Compare project browsing in grid, list and detail views.
 import { createRoot } from "react-dom/client";
 import { useState, type ReactNode } from "react";
@@ -36,18 +37,6 @@ import "./style.css";
 const examples = samples();
 const tabs = ["All projects", "Favorites", "Archived", "Trash"];
 const choices = ["Last edited", "Name", "Largest area"];
-function since(p: Project) {
-  const n = Math.floor((Date.now() - p.modified) / 60000);
-  return n < 1
-    ? "Just now"
-    : n < 60
-      ? n + " min ago"
-      : n < 1440
-        ? Math.floor(n / 60) + " hr ago"
-        : n < 2880
-          ? "Yesterday"
-          : Math.floor(n / 1440) + " days ago";
-}
 function Cover({ p }: { p: Project }) {
   const floor = p.floors[0];
   return (
@@ -80,6 +69,7 @@ function Dialog({
   close: () => void;
   children: ReactNode;
 }) {
+  const { t } = useLanguage();
   return (
     <dialog
       aria-label={title}
@@ -94,7 +84,7 @@ function Dialog({
       <section>
         <div className="row">
           <h2>{title}</h2>
-          <button aria-label="Close" onClick={close}>
+          <button aria-label={t("Close")} onClick={close}>
             <X />
           </button>
         </div>
@@ -104,6 +94,18 @@ function Dialog({
   );
 }
 function Gallery() {
+  const { locale, t, label } = useLanguage();
+  function since(p: Project) {
+    const n = Math.floor((Date.now() - p.modified) / 60000);
+    if (n < 1) return t("Just now");
+    if (n >= 1440 && n < 2880) return t("Yesterday");
+    const fmt = new Intl.RelativeTimeFormat(locale, { style: "short" });
+    return n < 60
+      ? fmt.format(-n, "minute")
+      : n < 1440
+        ? fmt.format(-Math.floor(n / 60), "hour")
+        : fmt.format(-Math.floor(n / 1440), "day");
+  }
   const { projects, change, add, open, saved } = useWorkspace();
   const [tab, T] = useState(0),
     [templates, A] = useState(false),
@@ -125,7 +127,7 @@ function Gallery() {
             : p.status === (tab === 2 ? "archived" : "trash"),
         )
   )
-    .filter((p) => p.name.toLowerCase().includes(query.toLowerCase()))
+    .filter((p) => label(p.name).toLowerCase().includes(query.toLowerCase()))
     .sort((p, q) =>
       sort === 0
         ? q.modified - p.modified
@@ -168,21 +170,22 @@ function Gallery() {
             {["Projects", "Templates"].map((n, i) => (
               <button
                 className={templates === !!i ? "on" : ""}
-                key={n}
+                key={t(n)}
                 onClick={() => switchPage(!!i)}
               >
-                {n}
+                {t(n)}
               </button>
             ))}
           </nav>
           <div className="grow" />
-          <button title="Help" onClick={() => D("help")}>
+          <Language />
+          <button title={t("Help")} onClick={() => D("help")}>
             <CircleHelp size={21} />
           </button>
           <span className="divider" />
           <button
             className="avatar"
-            title="Guest profile"
+            title={t("Guest profile")}
             onClick={() => D("account")}
           >
             JD
@@ -191,18 +194,13 @@ function Gallery() {
       </header>
       <main className="wrap">
         <div className="row heading">
-          <h1>{templates ? "Templates" : "My projects"}</h1>
+          <h1>{t(templates ? "Templates" : "My projects")}</h1>
           <button className="primary" onClick={() => add()}>
             <Plus size={19} />
-            New project
+            {t("New project")}
           </button>
         </div>
-        {!saved && (
-          <p>
-            Browser storage is unavailable. Changes will only last for this
-            session.
-          </p>
-        )}
+        {!saved && <p>{t("Changes will only last for this session.")}</p>}
         <div className="actions">
           {!templates && (
             <div className="tabs">
@@ -210,7 +208,7 @@ function Gallery() {
                 const Icon = [FolderOpen, Star, Archive, Trash2][i];
                 return (
                   <button
-                    key={name}
+                    key={t(name)}
                     className={tab === i ? "active" : ""}
                     onClick={() => {
                       T(i);
@@ -219,7 +217,7 @@ function Gallery() {
                     }}
                   >
                     <Icon />
-                    {name}
+                    {t(name)}
                   </button>
                 );
               })}
@@ -230,8 +228,10 @@ function Gallery() {
             <Search />
             <input
               type="search"
-              aria-label="Search"
-              placeholder={templates ? "Search templates" : "Search projects"}
+              aria-label={t("Search")}
+              placeholder={t(
+                templates ? "Search templates" : "Search projects",
+              )}
               value={query}
               onChange={(e) => Q(e.target.value)}
             />
@@ -239,24 +239,24 @@ function Gallery() {
           <div className="pop">
             <button
               className="control sort"
-              title="Sort projects"
+              title={t("Sort projects")}
               onClick={() => toggle("sort")}
             >
               <ArrowDownWideNarrow />
-              <span>{choices[sort]}</span>
+              <span>{t(choices[sort])}</span>
               <ChevronDown size={14} />
             </button>
             {menu === "sort" && (
               <div className="menu">
                 {choices.map((c, i) => (
                   <button
-                    key={c}
+                    key={t(c)}
                     onClick={() => {
                       S(i);
                       M("");
                     }}
                   >
-                    {c}
+                    {t(c)}
                   </button>
                 ))}
               </div>
@@ -265,7 +265,7 @@ function Gallery() {
           <div className="segment">
             {[LayoutGrid, List].map((Icon, i) => (
               <button
-                title={i ? "List view" : "Grid view"}
+                title={t(i ? "List view" : "Grid view")}
                 className={layout === layouts[i] ? "active" : ""}
                 key={i}
                 onClick={() => setLayout(layouts[i])}
@@ -279,10 +279,10 @@ function Gallery() {
           <div className="row">
             <button onClick={() => B((detail + list.length - 1) % list.length)}>
               <ArrowLeft />
-              Previous
+              {t("Previous")}
             </button>
             <button onClick={() => B(detail + 1)}>
-              Next
+              {t("Next")}
               <ArrowRight />
             </button>
           </div>
@@ -298,8 +298,9 @@ function Gallery() {
                 <button
                   className="open"
                   aria-label={
-                    (templates ? "Use " : tab === 3 ? "Restore " : "Open ") +
-                    p.name
+                    t(templates ? "Use" : tab === 3 ? "Restore" : "Open") +
+                    " " +
+                    label(p.name)
                   }
                   onClick={() =>
                     templates
@@ -311,12 +312,13 @@ function Gallery() {
                 >
                   <Cover p={p} />
                   <div className="caption">
-                    <h3>{p.name}</h3>
+                    <h3>{label(p.name)}</h3>
                     <div className="facts">
                       <Maximize />
                       {area(p)} m² <i />
                       <Layers />
-                      {p.floors.length} floor{p.floors.length !== 1 ? "s" : ""}
+                      {p.floors.length}{" "}
+                      {t(p.floors.length === 1 ? "floor" : "floors")}
                       {!templates && (
                         <>
                           <i />
@@ -329,11 +331,11 @@ function Gallery() {
                 {!templates && (
                   <>
                     <button
-                      title={
+                      title={t(
                         p.favorite
                           ? "Remove from favorites"
-                          : "Add to favorites"
-                      }
+                          : "Add to favorites",
+                      )}
                       className={"star " + (p.favorite ? "gold" : "")}
                       onClick={() => update({ favorite: !p.favorite })}
                     >
@@ -341,7 +343,7 @@ function Gallery() {
                     </button>
                     <div className="pop more">
                       <button
-                        title={"Options for " + p.name}
+                        title={t("Options for") + " " + label(p.name)}
                         onClick={() => toggle(p.id)}
                       >
                         <Ellipsis size={20} />
@@ -357,7 +359,7 @@ function Gallery() {
                                 }}
                               >
                                 <PenLine />
-                                Rename
+                                {t("Rename")}
                               </button>
                               <button
                                 onClick={() => {
@@ -366,7 +368,7 @@ function Gallery() {
                                 }}
                               >
                                 <Copy />
-                                Duplicate
+                                {t("Duplicate")}
                               </button>
                               {p.cover >= 0 && !p.edited && (
                                 <button
@@ -375,7 +377,11 @@ function Gallery() {
                                   }
                                 >
                                   <Image />
-                                  Use {p.planCover ? "3D" : "plan"} cover
+                                  {t(
+                                    p.planCover
+                                      ? "Use 3D cover"
+                                      : "Use plan cover",
+                                  )}
                                 </button>
                               )}
                             </>
@@ -385,20 +391,20 @@ function Gallery() {
                               onClick={() => update({ status: "archived" })}
                             >
                               <Archive />
-                              Archive
+                              {t("Archive")}
                             </button>
                           ) : (
                             <button
                               onClick={() => update({ status: "active" })}
                             >
                               <Undo2 />
-                              Restore
+                              {t("Restore")}
                             </button>
                           )}
                           {p.status !== "trash" && (
                             <button onClick={() => update({ status: "trash" })}>
                               <Trash2 />
-                              Move to trash
+                              {t("Move to trash")}
                             </button>
                           )}
                         </div>
@@ -414,15 +420,17 @@ function Gallery() {
           <div className="empty">
             <FolderOpen size={38} />
             <h2>
-              {query
-                ? "No matching projects"
-                : tab === 1
-                  ? "No favorites yet"
-                  : tab === 2
-                    ? "No archived projects"
-                    : tab === 3
-                      ? "Trash is empty"
-                      : "No projects yet"}
+              {t(
+                query
+                  ? "No matching projects"
+                  : tab === 1
+                    ? "No favorites yet"
+                    : tab === 2
+                      ? "No archived projects"
+                      : tab === 3
+                        ? "Trash is empty"
+                        : "No projects yet",
+              )}
             </h2>
             <button
               onClick={() => {
@@ -431,13 +439,13 @@ function Gallery() {
                 A(false);
               }}
             >
-              View all projects
+              {t("View all projects")}
             </button>
           </div>
         )}
       </main>
       {rename && (
-        <Dialog title="Rename project" close={() => D("")}>
+        <Dialog title={t("Rename project")} close={() => D("")}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -451,35 +459,27 @@ function Gallery() {
             }}
           >
             <input name="name" autoFocus required defaultValue={rename.name} />
-            <button className="primary">Save</button>
+            <button className="primary">{t("Save")}</button>
           </form>
         </Dialog>
       )}
       {modal === "help" && (
-        <Dialog title="Getting started" close={() => D("")}>
+        <Dialog title={t("Getting started")} close={() => D("")}>
+          <p>{t("Open a sample home or start a new project.")}</p>
           <p>
-            Open a sample home or start a new project. Use Room to drag a
-            rectangle, then choose Door or Window and click a wall.
+            {t(
+              "Drag a border to resize. Choose Door or Window and click a wall.",
+            )}
           </p>
-          <p>
-            Select a room to edit its dimensions. Drag furniture to move it.
-            Switch to 3D to orbit the model.
-          </p>
-          <p>
-            This prototype stores projects on this device. The assistant
-            demonstrates a few commands locally.
-          </p>
+          <p>{t("Projects are saved in this browser.")}</p>
         </Dialog>
       )}
       {modal === "account" && (
-        <Dialog title="Guest workspace" close={() => D("")}>
-          <p>
-            These sample projects and your changes are stored in this browser.
-            Google sign-in and cloud sync are planned for a later release.
-          </p>
+        <Dialog title={t("Guest workspace")} close={() => D("")}>
+          <p>{t("Projects are saved in this browser.")}</p>
           <button onClick={() => D("")}>
             <LogIn />
-            Continue as guest
+            {t("Continue as guest")}
           </button>
         </Dialog>
       )}

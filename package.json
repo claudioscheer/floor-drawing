@@ -15,11 +15,14 @@
     "test:all": "vitest run && node tests/e2e/prototype.mjs",
     "corpus:build": "NODE_OPTIONS='--disable-warning=ExperimentalWarning' tsx corpus/build.ts",
     "intent:demo": "nlu/.venv/bin/python nlu/serve.py",
-    "prototype": "vite"
+    "prototype": "vite",
+    "model:export": "nlu/.venv/bin/python nlu/export_browser.py"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
+    "@huggingface/tokenizers": "^0.2.0",
     "lucide-react": "^1.91.0",
+    "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.185.1",

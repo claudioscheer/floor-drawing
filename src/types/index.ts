@@ -53,3 +53,17 @@ export type Piece = Point & {
   shape: "box" | "cylinder" | "ball";
   radius: number;
 };
+
+/** A validated local preview. Distances and highlighted strips use cm. */
+export interface EditPreview {
+  next: Floor;
+  error: string;
+  affected: { name: string; from: number; to: number }[];
+  strips: Box[];
+}
+/** A selection in the drawing. */
+export type Selection = Item | Opening | Room;
+/** Supported interface locales. */
+export type Locale = "en" | "pt-BR" | "es";
+/** Browser inference message returned to the editor. */
+export type ModelResult = { raw: string; ms: number };
