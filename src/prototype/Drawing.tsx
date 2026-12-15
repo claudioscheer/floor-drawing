@@ -1,0 +1,302 @@
+import type { Floor, Item, Opening, Room } from "@fp/types";
+import { bounds, walls } from "./plan";
+import type { ReactNode } from "react";
+
+/** A furniture symbol in local plan coordinates, cm. */
+export function SymbolView({ i }: { i: Item }) {
+  const { kind: k, w, h, color: c } = i;
+  const rect = (
+    x: number,
+    y: number,
+    a: number,
+    b: number,
+    color = c,
+    r = 4,
+  ) => (
+    <rect
+      x={x - a / 2}
+      y={y - b / 2}
+      width={a}
+      height={b}
+      rx={r}
+      fill={color}
+    />
+  );
+  const white = "#fffaf1";
+  const seats = k === "Armchair" ? 1 : 3;
+  return (
+    <g stroke="#443d345e" strokeWidth="1.6" className="symbol">
+      {k === "Plant" ? (
+        <>
+          {Array.from({ length: 13 }, (_, n) => (
+            <ellipse
+              key={n}
+              cx={w / 5}
+              cy={0}
+              rx={w * 0.26}
+              ry={w * 0.115}
+              transform={"rotate(" + n * 137 + ")"}
+              fill={[c, "#87a36a", "#557a4b"][n % 3]}
+            />
+          ))}
+        </>
+      ) : k === "Sofa" || k === "Armchair" ? (
+        <>
+          {rect(0, 0, w, h, c, 12)}
+          {Array.from({ length: seats }, (_, n) => (
+            <g key={n}>
+              {rect(
+                ((w - 28) / seats) * (n - (seats - 1) / 2),
+                9,
+                (w - 28) / seats - 2,
+                h - 22,
+                c,
+                8,
+              )}
+            </g>
+          ))}
+          {rect(0, -h / 2 + 10, w - 22, 20, c, 8)}
+          {seats > 1 && (
+            <g transform={"translate(" + (-w / 2 + 37) + " -10) rotate(-16)"}>
+              {rect(0, 0, 32, 32, white)}
+            </g>
+          )}
+        </>
+      ) : k === "Bed" ? (
+        <>
+          {rect(0, 0, w, h, white)}
+          {rect(-w / 4, -h / 2 + 26, w / 2 - 10, 39)}
+          {rect(w / 4, -h / 2 + 26, w / 2 - 10, 39)}
+          {rect(0, 28, w, h - 54)}
+          {rect(0, 62 - h / 2, w, 19, "#ffffff99")}
+        </>
+      ) : k === "Rug" ? (
+        <>
+          {rect(0, 0, w, h)}
+          {rect(0, 0, w - 16, h - 16, "transparent")}
+        </>
+      ) : k === "Stairs" ? (
+        <>
+          {rect(0, 0, w, h)}
+          {Array.from({ length: 12 }, (_, n) => (
+            <path
+              key={n}
+              d={"M" + -w / 2 + " " + ((h / 12) * n - h / 2) + "h" + w}
+            />
+          ))}
+          <path
+            d="M0 90V-90l-15 20m15-20 15 20"
+            stroke="#343838"
+            strokeWidth="4"
+            fill="none"
+          />
+        </>
+      ) : (
+        <>
+          {rect(0, 0, w, h, c, k === "Toilet" ? 21 : 5)}
+          {["Bathtub", "Sink", "Toilet"].includes(k) &&
+            rect(0, 3, w - 15, h - 17, "#c6d6d9", 12)}
+          {k === "Stove" &&
+            [-1, 1].flatMap((x) =>
+              [-1, 1].map((y) => (
+                <circle
+                  key={x + "," + y}
+                  cx={x * 16}
+                  cy={y * 14}
+                  r={10}
+                  fill="none"
+                  stroke="#ccc"
+                />
+              )),
+            )}
+          {k.includes("table") && <circle r={12} fill={white} />}
+          {k === "TV unit" && rect(0, 0, w - 25, 10, "#2d3436")}
+          {k === "Chair" && rect(0, 4, w - 7, h - 13, white)}
+        </>
+      )}
+    </g>
+  );
+}
+/** Wall opening symbol. */
+export function Cut({ o }: { o: Opening }) {
+  return (
+    <g
+      data-id={o.id}
+      transform={
+        "translate(" +
+        o.x +
+        " " +
+        o.y +
+        ") rotate(" +
+        (o.vertical ? 90 : 0) +
+        ") scale(1 " +
+        (o.flip ? -1 : 1) +
+        ")"
+      }
+    >
+      <rect x={-o.w / 2} y={-9} width={o.w} height={18} fill="#fffcf7" />
+      {o.kind === "window" ? (
+        <rect
+          x={-o.w / 2}
+          y={-5}
+          width={o.w}
+          height={10}
+          fill="#c1dce0"
+          stroke="#364442"
+          strokeWidth={2}
+        />
+      ) : (
+        <>
+          <path
+            d={"M" + -o.w / 2 + " 0v" + o.w}
+            stroke="#715036"
+            strokeWidth="7"
+          />
+          <path
+            d={
+              "M" +
+              -o.w / 2 +
+              " " +
+              o.w +
+              "a" +
+              o.w +
+              " " +
+              o.w +
+              " 0 0 0 " +
+              o.w +
+              " " +
+              -o.w
+            }
+            stroke="#53483d"
+            strokeWidth="2"
+            fill="none"
+          />
+        </>
+      )}
+    </g>
+  );
+}
+/** Editable plan or passive thumbnail. */
+export function Drawing({
+  floor,
+  view,
+  mode = "Presentation",
+  selected,
+  children,
+}: {
+  floor: Floor;
+  view?: string;
+  mode?: string;
+  selected?: string;
+  children?: ReactNode;
+}) {
+  const b = bounds(floor);
+  const active = (r: Item | Room | Opening) => r.id === selected;
+  return (
+    <svg
+      className={"plan " + mode}
+      viewBox={view ?? [b.x - 60, b.y - 60, b.w + 120, b.h + 120].join(" ")}
+      width="100%"
+      height="100%"
+    >
+      {floor.rooms.map((r) => (
+        <g data-id={r.id} key={r.id}>
+          <rect
+            {...{ x: r.x, y: r.y, width: r.w, height: r.h }}
+            fill={mode === "Technical" ? "white" : r.finish}
+          />
+          {mode !== "Technical" && (
+            <rect
+              x={r.x}
+              y={r.y}
+              width={r.w}
+              height={r.h}
+              fill="url(#boards)"
+            />
+          )}
+        </g>
+      ))}
+      {floor.items
+        .slice()
+        .sort((a, b) => Number(b.kind === "Rug") - Number(a.kind === "Rug"))
+        .map((i) => (
+          <g
+            data-item={i.kind}
+            data-id={i.id}
+            key={i.id}
+            transform={
+              "translate(" + i.x + " " + i.y + ") rotate(" + i.angle + ")"
+            }
+          >
+            <SymbolView i={i} />
+            {active(i) && (
+              <rect
+                className="highlight"
+                x={-i.w / 2 - 4}
+                y={-i.h / 2 - 4}
+                width={i.w + 8}
+                height={i.h + 8}
+              />
+            )}
+          </g>
+        ))}
+      {walls(floor).map(({ vertical, line, a, b }, i) => (
+        <line
+          key={i}
+          x1={vertical ? line : a}
+          x2={vertical ? line : b}
+          y1={vertical ? a : line}
+          y2={vertical ? b : line}
+          stroke="#343938"
+          strokeWidth="14"
+          strokeLinecap="square"
+        />
+      ))}
+      {floor.openings.map((o) => (
+        <g key={o.id}>
+          <Cut o={o} />
+          {active(o) && (
+            <circle className="highlight" cx={o.x} cy={o.y} r={o.w / 2 + 10} />
+          )}
+        </g>
+      ))}
+      {floor.rooms.map((r) => (
+        <g key={r.id} data-id={r.id}>
+          {active(r) && (
+            <rect
+              className="highlight"
+              x={r.x}
+              y={r.y}
+              width={r.w}
+              height={r.h}
+            />
+          )}
+          {mode !== "Presentation" && (
+            <g
+              className="roomname"
+              transform={
+                "translate(" + (r.x + r.w / 2) + " " + (r.y + r.h / 2) + ")"
+              }
+            >
+              <rect
+                x="-91"
+                width="182"
+                y="-34"
+                height="64"
+                rx="9"
+                fill="#ffffffdf"
+              />
+              <text fontSize={22} fontWeight={700} textAnchor="middle" y="-7">
+                {r.name.slice(0, 16)}
+              </text>
+              <text textAnchor="middle" y="17" fontSize="17">
+                {+((r.w * r.h) / 10000).toFixed(1)} m²
+              </text>
+            </g>
+          )}
+        </g>
+      ))}
+      {children}
+    </svg>
+  );
+}

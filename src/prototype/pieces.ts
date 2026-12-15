@@ -1,0 +1,216 @@
+import type { Floor, Piece } from "@fp/types";
+import { walls } from "./plan";
+/** Convert one plan to solid pieces. Heights are cut down for dollhouse views. */
+export function pieces(f: Floor, full = false): Piece[] {
+  const all: Piece[] = [];
+  const wood = "#ad7447",
+    porcelain = "#f8f6ef",
+    ink = "#343738",
+    cream = "#f4eee3",
+    wall = "#f9f6ed";
+  function part(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    color: string,
+    angle = 0,
+    radius = 0,
+    shape: Piece["shape"] = "box",
+  ) {
+    if (w > 0 && h > 0 && d > 0)
+      all.push({ x, y, z, w, h, d, color, angle, radius, shape });
+  }
+  for (const r of f.rooms)
+    part(r.x + r.w / 2, r.y + r.h / 2, -10, r.w + 10, r.h + 10, 20, r.finish);
+  const high = full ? 270 : 117;
+  for (const { vertical, line, a, b } of walls(f)) {
+    const pos = (u: number) => (vertical ? [line, u] : [u, line]);
+    function run(
+      start: number,
+      end: number,
+      bottom = 0,
+      top = high,
+      color = wall,
+      thick = 14,
+    ) {
+      const [x, y] = pos((start + end) / 2);
+      part(
+        x,
+        y,
+        (bottom + top) / 2,
+        end - start,
+        thick,
+        top - bottom,
+        color,
+        vertical ? 90 : 0,
+        0.7,
+      );
+    }
+    let cursor = a - 7;
+    for (const o of f.openings
+      .filter((o) => o.vertical === vertical && (vertical ? o.x : o.y) === line)
+      .sort((p, q) => (vertical ? p.y - q.y : p.x - q.x))) {
+      const u = vertical ? o.y : o.x;
+      if (u < a || u > b) continue;
+      const start = u - o.w / 2,
+        end = u + o.w / 2;
+      run(cursor, start);
+      cursor = end;
+      if (o.kind === "window") {
+        const sill = full ? 75 : 34;
+        run(start, end, 0, sill);
+        run(start, end, sill, sill + 4, ink, 10);
+        for (const v of [start + 2, u, end - 2])
+          run(v - 2, v + 2, sill, Math.min(220, high), ink, 6);
+        run(start, end, Math.min(220, high) - 4, Math.min(220, high), ink, 8);
+      } else {
+        for (const v of [start + 2, end - 2])
+          run(v - 2, v + 2, 0, Math.min(215, high), wood, 15);
+      }
+      if (full) run(start, end, 220, high);
+    }
+    run(cursor, b + 7);
+  }
+  for (const i of f.items) {
+    const { kind: k, w, h, color: c, angle } = i;
+    const t = (angle * Math.PI) / 180,
+      cos = Math.cos(t),
+      sin = Math.sin(t);
+    function box(
+      x: number,
+      y: number,
+      z: number,
+      width: number,
+      depth: number,
+      height: number,
+      col: string,
+      r = 2,
+      rot = 0,
+      shape: Piece["shape"] = "box",
+    ) {
+      part(
+        i.x + x * cos - y * sin,
+        i.y + x * sin + y * cos,
+        z,
+        width,
+        depth,
+        height,
+        col,
+        angle + rot,
+        r,
+        shape,
+      );
+    }
+    const circle = (
+      x: number,
+      y: number,
+      z: number,
+      d: number,
+      h: number,
+      col: string,
+    ) => box(x, y, z, d, d, h, col, 1, 0, "cylinder");
+    const legs = (height: number) => {
+      for (const x of [-1, 1])
+        for (const y of [-1, 1])
+          box(x * (w / 2 - 8), y * (h / 2 - 8), height / 2, 6, 6, height, wood);
+    };
+    if (k === "Sofa" || k === "Armchair") {
+      box(0, 0, 18, w, h, 27, c, 9);
+      const n = k === "Sofa" ? 3 : 1;
+      for (let j = 0; j < n; j++) {
+        const x = ((j - (n - 1) / 2) * (w - 26)) / n;
+        box(x, 8, 37, (w - 26) / n - 1, h - 22, 23, c, 9);
+        box(x, -h / 2 + 13, 59, (w - 22) / n - 1, 22, 63, c, 10);
+      }
+      for (const s of [-1, 1]) box((s * (w - 8)) / 2, 0, 39, 15, h, 53, c, 7);
+      if (n === 3)
+        for (const s of [-1, 1])
+          box(
+            s * (w / 2 - 41),
+            -10,
+            63,
+            38,
+            18,
+            36,
+            s === 1 ? "#d59360" : cream,
+            8,
+            s * 16,
+          );
+    } else if (k === "Bed") {
+      box(0, 0, 24, w, h, 42, cream, 6);
+      box(0, -h / 2, 52, w + 8, 10, 104, wood);
+      box(0, 27, 48, w + 3, h - 50, 24, c, 8);
+      box(0, 0, 62, w + 5, 42, 8, cream, 4);
+      for (const s of [-1, 1])
+        box((s * w) / 4, -h / 2 + 30, 52, w / 2 - 10, 48, 24, porcelain, 11);
+    } else if (k === "Rug") box(0, 0, 1, w, h, 2, c);
+    else if (k === "Plant") {
+      circle(0, 0, 22, w * 0.48, 44, "#af7653");
+      circle(0, 0, 45, w * 0.45, 4, "#63462e");
+      for (let j = 0; j < 24; j++) {
+        const t = j * 2.4,
+          r = w * (0.32 - j * 0.01);
+        box(
+          Math.cos(t) * r,
+          Math.sin(t) * r,
+          47 + j * 3,
+          w * 0.53,
+          w * 0.19,
+          11,
+          [c, "#729049", "#315c36", "#517442"][j % 4],
+          0,
+          t * 57,
+          "ball",
+        );
+      }
+    } else if (k === "Stairs") {
+      for (let j = 0; j < 12; j++)
+        box(
+          0,
+          h / 2 - (h * (j + 0.5)) / 12,
+          ((j + 1) * high) / 24,
+          w,
+          h / 12,
+          ((j + 1) * high) / 12,
+          c,
+        );
+    } else if (k === "Sink" || k === "Bathtub" || k === "Toilet") {
+      const z = k === "Sink" ? 90 : 50;
+      box(0, 0, z / 2, w, h, z, c, 10);
+      box(0, 0, z, w - 13, h - 13, 2, "#bfcac8", 2);
+      if (k !== "Toilet") {
+        circle(0, -h / 2 + 5, z + 9, 6, 20, ink);
+        box(0, -h / 2 + 12, z + 17, 5, 16, 5, ink);
+      } else box(0, -h / 2 + 8, z + 12, w, 17, 35, c);
+    } else if (k === "Counter" || k === "Stove") {
+      box(0, 0, 45, w, h, 90, c);
+      box(0, 0, 91, w + 2, h + 2, 5, k === "Stove" ? ink : porcelain);
+      if (k === "Stove")
+        for (const x of [-16, 16])
+          for (const y of [-14, 14]) circle(x, y, 95, 22, 3, "#111416");
+    } else if (k === "TV unit" || k === "Wardrobe" || k === "Nightstand") {
+      const z = k === "Wardrobe" ? Math.min(high, 205) : 48;
+      box(0, 0, z / 2, w, h, z, c);
+      if (k === "TV unit") box(0, 0, 90, w * 0.85, 7, 80, ink);
+      if (k === "Nightstand") {
+        circle(0, 0, 60, 9, 25, wood);
+        circle(0, 0, 78, 28, 22, cream);
+      }
+    } else {
+      const z = k === "Chair" || k === "Coffee table" ? 42 : 74;
+      legs(z);
+      box(0, 0, z, w, h, 8, c, 3);
+      if (k === "Chair") {
+        box(0, -h / 2 + 2, 60, w, 6, 47, c);
+        box(0, 0, 49, w - 5, h - 6, 7, cream);
+      } else {
+        circle(0, 0, z + 12, 22, 15, "#efe4ce");
+        circle(0, 0, z + 23, 19, 12, "#6e864c");
+      }
+    }
+  }
+  return all;
+}
