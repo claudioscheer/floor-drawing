@@ -13,7 +13,7 @@ Open [Forma](http://localhost:8765/). Projects save in this browser for this ori
 
 1. Open **Willow House**. Select the Living room label. Change the width from 5.1 m to 5.4 m and press Enter. Check the affected strip and the new kitchen width before you accept or cancel.
 2. Select a window. Ask "reduce the size of the window to 1m". Expand **Model output** to inspect the local prediction, then apply the preview or cancel. Drag either end of the window to resize it manually.
-3. Choose **3D** and drag to orbit. In **Walk**, drag to look around and use WASD or the arrow keys. Use the floor menu to switch stories.
+3. Choose **3D** and drag to orbit. On a multi-story project, choose **Building** for the assembled structure, **Separated** to inspect every furnished story, or **Current floor** for one level. **Fit building** resets the camera.
 4. Start a new project, choose **Room** and drag a rectangle. Place doors and windows by clicking a wall. Choose an item in **Furniture**, then drag it into position.
 
 The gallery supports [grid](http://localhost:8765/?variant=grid), [list](http://localhost:8765/?variant=list) and [detail](http://localhost:8765/?variant=detail) views. The development build includes a comparison switcher. The sample covers are rendered from their initial layouts. Edited projects use live plan previews.
@@ -65,7 +65,9 @@ The A100 checkpoint classified 98.20% of the held-out synthetic requests correct
 
 Rooms are rectangular. A new room can include a door and a window when space allows. New floors can be empty, furnished or built from a list of rooms in a row. The assistant uses catalog furniture and a bounded search for clear space. It can decline a request if it cannot find a placement. Heights affect the 3D view. Openings slide along their wall.
 
-Straight stairs link adjacent levels. Elevators share a shaft across floors. In the elevator properties, choose which levels it serves. Floor numbering starts at zero for the ground floor. In **Walk**, use the stairs or elevator buttons to travel. The walkthrough displays one level at a time and allows free movement.
+Straight stairs link adjacent levels. Elevators share a shaft across floors. In the elevator properties, choose which levels it serves. Floor numbering starts at zero for the ground floor. The 3D view stacks each story above its tallest room with a 20 cm slab. The separated view adds space between stories for inspection only.
+
+In **Walk**, drag to look around and move with WASD, the arrow keys or the on-screen arrows. Walk onto the low end of a staircase to go up or the high end to go down. The destination buttons also take you directly to a staircase or elevator and start the trip. Elevators pass through intermediate levels without opening at skipped stops. Use **Go outside** for a street-level view and **Go inside** to return to the ground floor. The floor menu lets you jump to any story, including one with no connection.
 
 Print opens the browser’s print dialog for the current view. The [design brief](docs/redesign.md) covers later work including Google sign-in, cloud storage, additional stair shapes and export formats.
 

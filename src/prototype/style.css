@@ -1431,3 +1431,102 @@ dialog input,
   text-align: left;
   font-size: 14px;
 }
+
+.buildingModes {
+  top: 20px;
+  right: 20px;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+}
+.buildingModes button {
+  height: 38px;
+  padding: 0 12px;
+}
+.buildingModes b {
+  font-weight: 550;
+}
+.buildingModes button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--green);
+}
+.fitBuilding {
+  right: 20px;
+  bottom: 28px;
+  width: 44px;
+  height: 44px;
+}
+.walkKeys {
+  position: absolute;
+  bottom: 25px;
+  right: 20px;
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(3, 44px);
+  touch-action: none;
+}
+.walkKeys button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  touch-action: none;
+}
+.walkKeys button:first-child {
+  grid-column: 2;
+}
+.walkKeys button:nth-child(2) {
+  grid-column: 1;
+}
+.walkKeys button:active {
+  background: var(--soft);
+  color: var(--green);
+}
+.scene canvas {
+  display: block;
+  touch-action: none;
+}
+.scene span {
+  pointer-events: none;
+}
+.journeys button {
+  justify-content: flex-start;
+}
+@media (max-width: 820px) {
+  .buildingModes {
+    top: 9px;
+    right: 9px;
+  }
+  .buildingModes button {
+    width: 39px;
+    padding: 0;
+  }
+  .buildingModes b {
+    display: none;
+  }
+  .walkKeys {
+    bottom: 64px;
+    right: 12px;
+  }
+  .journeys {
+    left: 8px;
+    top: 61px;
+    max-height: 37%;
+  }
+  .fitBuilding {
+    right: 9px;
+    bottom: 22px;
+  }
+}
+
+.sideView {
+  top: 20px;
+  right: 20px;
+  height: 46px;
+  padding: 0 15px;
+}
+@media (max-width: 820px) {
+  .sideView {
+    top: 9px;
+    right: 9px;
+  }
+}

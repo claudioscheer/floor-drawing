@@ -33,6 +33,7 @@ import type {
   Project,
   EditPreview,
   ModelResult,
+  BuildingView,
 } from "@fp/types";
 import { bounds, catalog, empty, item, openingAt, overlaps, uid } from "./plan";
 import { layoutTarget, normalizeRequest } from "./layout";
@@ -80,6 +81,8 @@ export function Editor({ p }: { p: Project }) {
   const sequence = useRef(0);
   const [phase, status] = useState(""),
     [output, report] = useState<ModelResult & { rule?: boolean }>();
+  const [buildingView, setBuildingView] =
+    useState<Exclude<BuildingView, "Walk">>("Building");
   const [below, H] = useState(true);
   const [fid, F] = useState(""),
     [mode, V] = useState("2D"),
@@ -1169,7 +1172,14 @@ export function Editor({ p }: { p: Project }) {
           <Suspense fallback={<div className="start">{t("Loading 3D…")}</div>}>
             <Scene
               floor={f}
-              walk={mode === "Walk"}
+              view={
+                mode === "Walk"
+                  ? "Walk"
+                  : p.floors.length === 1
+                    ? "Current floor"
+                    : buildingView
+              }
+              setMode={setBuildingView}
               floors={p.floors}
               travel={showFloor}
             />
@@ -1190,7 +1200,13 @@ export function Editor({ p }: { p: Project }) {
           {menu === "floor" && (
             <div className="menu">
               {p.floors.map((g) => (
-                <button key={g.id} onClick={() => showFloor(g)}>
+                <button
+                  key={g.id}
+                  onClick={() => {
+                    if (mode === "3D") setBuildingView("Current floor");
+                    showFloor(g);
+                  }}
+                >
                   {label(g.name)}
                   {g === f && <Check />}
                 </button>
@@ -1207,7 +1223,7 @@ export function Editor({ p }: { p: Project }) {
                 <Copy />
                 {t("Duplicate floor")}
               </button>
-              {previous && (
+              {mode === "2D" && previous && (
                 <button
                   onClick={() => {
                     H(!below);

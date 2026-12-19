@@ -1,0 +1,125 @@
+import { describe, it, expect } from "vitest";
+import type { Floor, Piece } from "@fp/types";
+import { building, passage, rideView, canStep } from "@fp/prototype/building";
+import { empty, item } from "@fp/prototype/plan";
+
+function house() {
+  const floors: Floor[] = [310, 250, 275].map((height, i) => ({
+    ...empty("Level " + i),
+    rooms: [
+      {
+        x: 0,
+        y: 0,
+        w: 600,
+        h: 600,
+        height,
+        id: "r" + i,
+        finish: "#abcdef",
+        name: "Hall",
+      },
+    ],
+  }));
+  const stairs = {
+    ...item("Stairs", 400, 250),
+    stops: floors.slice(0, 2).map((f) => f.id),
+  };
+  const lift = {
+    ...item("Elevator", 130, 130),
+    stops: [floors[0].id, floors[2].id],
+  };
+  for (const f of floors) f.items.push(lift);
+  for (const f of floors.slice(0, 2)) f.items.push(stairs);
+  return { floors, lift, stairs };
+}
+const covers = (p: Piece, x: number, y: number) =>
+  Math.abs(p.x - x) < p.w / 2 && Math.abs(p.y - y) < p.h / 2;
+describe("Whole building", () => {
+  it("uses the tallest room per story plus the slab, preserving horizontal offsets", () => {
+    const { floors } = house();
+    floors[1].rooms.push({
+      ...floors[1].rooms[0],
+      id: "side",
+      x: -600,
+      height: 350,
+    });
+    const saved = structuredClone(floors);
+    for (const mode of ["Building", "Walk"] as const) {
+      const layers = building(floors, mode);
+      expect(layers.map((l) => l.elevation)).toEqual([0, 330, 700]);
+      expect(layers[1].parts.some((p) => p.x < 0)).toBe(true);
+    }
+    const split = building(floors, "Separated");
+    expect(split[1].elevation).toBeGreaterThan(330);
+    expect(split[1].parts.every((p) => p.z >= -20)).toBe(true);
+    expect(floors).toEqual(saved);
+  });
+  it("makes one flight from the lower floor to a matching opening in the upper floor", () => {
+    const { floors, stairs } = house();
+    const [lower, upper, top] = building(floors, "Walk");
+    const flight = lower.parts.filter((p) => p.color === stairs.color);
+    expect(flight).toHaveLength(12);
+    expect(Math.max(...flight.map((p) => p.z + p.d / 2))).toBe(upper.elevation);
+    expect(upper.parts.some((p) => p.color === stairs.color)).toBe(false);
+    const atStairs = (p: Piece) => covers(p, stairs.x, stairs.y);
+    expect(lower.parts.some((p) => p.color === "#f8f5eb" && atStairs(p))).toBe(
+      false,
+    );
+    expect(upper.parts.some((p) => p.z < 0 && atStairs(p))).toBe(false);
+    expect(top.parts.some((p) => p.z < 0 && atStairs(p))).toBe(true);
+  });
+  it("keeps an elevator shaft open across non-stops with one platform", () => {
+    const { floors, lift } = house();
+    const layers = building(floors, "Walk");
+    expect(
+      layers.flatMap((l) => l.parts.filter((p) => p.liftId === lift.id)),
+    ).toHaveLength(1);
+    for (const [index, l] of layers.entries()) {
+      const center = l.parts.filter((p) => covers(p, lift.x, lift.y));
+      expect(center.some((p) => p.z < 0)).toBe(index === 0);
+      expect(center.some((p) => p.color === "#f8f5eb")).toBe(index === 2);
+    }
+    expect(rideView(lift, 0, 600, 0.5).height).toBe(457);
+    expect(rideView(lift, 600, 0, 1).height).toBe(157);
+    const front = { x: 130, y: 211 },
+      cabin = { x: 130, y: 205 };
+    expect(passage(floors[0], front, cabin).blocked).toBeFalsy();
+    expect(passage(floors[1], front, cabin).blocked).toBe(true);
+    expect(
+      passage(floors[2], { x: 212, y: 130 }, { x: 207, y: 130 }).blocked,
+    ).toBe(true);
+  });
+  it("automatically takes rotated stairs in both directions at the correct end", () => {
+    const { floors, stairs } = house();
+    stairs.angle = 90;
+    const [a, b] = floors;
+    expect(passage(a, { x: 245, y: 250 }, { x: 255, y: 250 }).to).toBe(b.id);
+    expect(passage(b, { x: 555, y: 250 }, { x: 545, y: 250 }).to).toBe(a.id);
+    expect(passage(b, { x: 245, y: 250 }, { x: 255, y: 250 }).blocked).toBe(
+      true,
+    );
+    expect(rideView(stairs, 0, 330, 0).x).toBe(250);
+    expect(rideView(stairs, 0, 330, 1).x).toBe(550);
+    expect(rideView(stairs, 330, 0, 1).x).toBe(250);
+  });
+  it("allows doorways and keeps people inside the upper floor", () => {
+    const {
+      floors: [floor],
+    } = house();
+    const inside = { x: 300, y: 597 },
+      outside = { x: 300, y: 605 };
+    expect(canStep(floor, { x: 300, y: 580 }, inside, false)).toBe(false);
+    expect(canStep(floor, inside, outside, false)).toBe(false);
+    floor.openings.push({
+      id: "door",
+      kind: "door",
+      vertical: false,
+      x: 300,
+      y: 600,
+      w: 90,
+    });
+    expect(canStep(floor, inside, outside, false)).toBe(true);
+    expect(canStep(floor, inside, outside, true)).toBe(false);
+    floor.rooms.push({ ...floor.rooms[0], id: "hall", y: 600 });
+    expect(canStep(floor, inside, outside, true)).toBe(true);
+  });
+});

@@ -1,5 +1,12 @@
 import { footprint, inside } from "./placement";
-import type { Box, Floor, Piece, Selection } from "@fp/types";
+import type {
+  Box,
+  Floor,
+  Piece,
+  Selection,
+  Story,
+  BuildingView,
+} from "@fp/types";
 import { openingTop } from "./edits";
 import { catalog, walls } from "./plan";
 /** Vertical size of the selected model in centimeters, independent of plan depth. */
@@ -44,8 +51,31 @@ function wallSections(f: Floor) {
     });
   });
 }
-/** Convert one plan to solid pieces. Heights are cut down for dollhouse views. */
-export function pieces(f: Floor, full = false): Piece[] {
+// Split each slab around the openings crossing this particular boundary.
+function subtract(s: Box, hole: Box) {
+  const x = Math.max(s.x, hole.x),
+    y = Math.max(s.y, hole.y),
+    right = Math.min(s.x + s.w, hole.x + hole.w),
+    bottom = Math.min(s.y + s.h, hole.y + hole.h);
+  if (x >= right || y >= bottom) return [s];
+  return [
+    { ...s, h: y - s.y },
+    { ...s, y: bottom, h: s.y + s.h - bottom },
+    { x: s.x, y, w: x - s.x, h: bottom - y },
+    { x: right, y, w: s.x + s.w - right, h: bottom - y },
+  ].filter((b) => b.w > 0.001 && b.h > 0.001);
+}
+
+/** Convert one plan to solids in local cm. A story connects the full-height
+ * geometry to its neighbors. Cutaway views also show standalone landings.
+ */
+export function pieces(
+  f: Floor,
+  full = false,
+  story?: Story,
+  view?: BuildingView,
+): Piece[] {
+  const separated = view === "Separated";
   const all: Piece[] = [];
   const wood = "#ad7447",
     porcelain = "#f8f6ef",
@@ -68,31 +98,43 @@ export function pieces(f: Floor, full = false): Piece[] {
       all.push({ x, y, z, w, h, d, color, angle, radius, shape });
   }
   for (const r of f.rooms) {
-    let slabs: Box[] = [{ x: r.x - 5, y: r.y - 5, w: r.w + 10, h: r.h + 10 }];
+    const base = { x: r.x, y: r.y, w: r.w, h: r.h };
+    let slabs: Box[] = [base],
+      tops: Box[] = [base];
     for (const i of f.items) {
-      if (i.kind !== "Stairs" || i.stops?.[1] !== f.id) continue;
+      if (!i.stops?.length) continue;
       const hole = footprint(i);
       if (!inside(r, hole)) continue;
-      const strip = slabs.flatMap((s) => {
-        const x = Math.max(s.x, hole.x),
-          y = Math.max(s.y, hole.y),
-          right = Math.min(s.x + s.w, hole.x + hole.w),
-          bottom = Math.min(s.y + s.h, hole.y + hole.h);
-        if (x >= right || y >= bottom) return [s];
-        return [
-          { ...s, h: y - s.y },
-          { ...s, y: bottom, h: s.y + s.h - bottom },
-          { x: s.x, y, w: x - s.x, h: bottom - y },
-          { x: right, y, w: s.x + s.w - right, h: bottom - y },
-        ];
-      });
-      slabs = strip;
+      if (
+        (i.kind === "Stairs" && i.stops[1] === f.id) ||
+        (story && i.kind === "Elevator" && i.stops[0] !== f.id)
+      )
+        slabs = slabs.flatMap((s) => subtract(s, hole));
+      if (
+        story &&
+        ((i.kind === "Stairs" && i.stops.length === 2 && i.stops[0] === f.id) ||
+          (i.kind === "Elevator" && i.stops.at(-1) !== f.id))
+      )
+        tops = tops.flatMap((s) => subtract(s, hole));
     }
-    for (const s of slabs)
-      part(s.x + s.w / 2, s.y + s.h / 2, -10, s.w, s.h, 20, r.finish);
+    for (const s of slabs) {
+      part(s.x + s.w / 2, s.y + s.h / 2, -2, s.w, s.h, 4, r.finish);
+      part(s.x + s.w / 2, s.y + s.h / 2, -12, s.w, s.h, 16, "#c9c5b9");
+    }
+    if (view === "Walk")
+      for (const s of tops)
+        part(
+          s.x + s.w / 2,
+          s.y + s.h / 2,
+          (r.height ?? 270) + 1,
+          s.w,
+          s.h,
+          2,
+          "#f8f5eb",
+        );
   }
   for (const { vertical, line, a, b, height } of wallSections(f)) {
-    const high = full ? height : Math.min(117, height);
+    const high = full ? height : Math.min(separated ? 72 : 117, height);
     const pos = (u: number) => (vertical ? [line, u] : [u, line]);
     function run(
       start: number,
@@ -115,6 +157,11 @@ export function pieces(f: Floor, full = false): Piece[] {
         0.7,
       );
     }
+    if (story) {
+      // A continuous edge band covers the slab and any change in room height.
+      run(a - 7, b + 7, -20, 0, "#c4bbae", 17);
+      run(a - 7, b + 7, high, story.rise - 20);
+    }
     let cursor = a - 7;
     for (const o of f.openings
       .filter((o) => o.vertical === vertical && (vertical ? o.x : o.y) === line)
@@ -133,6 +180,10 @@ export function pieces(f: Floor, full = false): Piece[] {
         for (const v of [start + 2, u, end - 2])
           run(v - 2, v + 2, sill, top, ink, 6);
         run(start, end, top - 4, top, ink, 8);
+        if (story && top > sill + 8) {
+          run(start, end, sill + 4, top - 4, "#91bfce", 1);
+          all[all.length - 1].glass = true;
+        }
       } else {
         for (const v of [start + 2, end - 2])
           run(v - 2, v + 2, 0, top, wood, 15);
@@ -143,7 +194,7 @@ export function pieces(f: Floor, full = false): Piece[] {
   }
   for (const i of f.items) {
     const first = all.length;
-    const high = full ? 270 : 117;
+    const high = story?.rise ?? (full ? 270 : 117);
     const { kind: k, color: c, angle } = i;
     const [w, h] = catalog[k];
     const scaleX = i.w / w,
@@ -242,7 +293,10 @@ export function pieces(f: Floor, full = false): Piece[] {
       }
     } else if (k === "Elevator") {
       const open = i.stops?.includes(f.id);
-      box(0, 0, 3, w, h, 6, c);
+      if (!story || i.stops?.[0] === f.id || !i.stops?.length) {
+        box(0, 0, 3, w, h, 6, c);
+        if (story) all[all.length - 1].liftId = i.id;
+      }
       box(0, -h / 2 + 4, high / 2, w, 8, high, c);
       for (const side of [-1, 1]) {
         box(side * (w / 2 - 4), 0, high / 2, 8, h, high, c);
@@ -252,12 +306,18 @@ export function pieces(f: Floor, full = false): Piece[] {
       else box(0, h / 2 - 4, high - 8, w - 64, 8, 16, "#495553");
     } else if (k === "Stairs") {
       const landing = i.stops?.[1] === f.id;
-      const rise = full
-        ? (f.rooms.find(
-            (r) =>
-              i.x >= r.x && i.y >= r.y && i.x <= r.x + r.w && i.y <= r.y + r.h,
-          )?.height ?? 270)
-        : high;
+      if ((story || separated) && landing) continue;
+      const rise =
+        story?.rise ??
+        (full
+          ? (f.rooms.find(
+              (r) =>
+                i.x >= r.x &&
+                i.y >= r.y &&
+                i.x <= r.x + r.w &&
+                i.y <= r.y + r.h,
+            )?.height ?? 270)
+          : high);
       for (let j = 0; j < 12; j++)
         box(
           0,
@@ -302,7 +362,7 @@ export function pieces(f: Floor, full = false): Piece[] {
         circle(0, 0, z + 23, 19, 12, "#6e864c");
       }
     }
-    if (i.height !== undefined) {
+    if (i.height !== undefined && !(story && i.stops)) {
       const parts = all.slice(first);
       const ratio = i.height / topOf(parts);
       for (const p of parts) {

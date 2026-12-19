@@ -63,7 +63,16 @@ export type Piece = Point & {
   angle: number;
   shape: "box" | "cylinder" | "ball";
   radius: number;
+  /** Shared elevator ID for the moving platform. */
+  liftId?: string;
+  glass?: boolean;
 };
+
+/** A story with a finished floor elevation and distance to the next floor, in cm. */
+export type Story = { floor: Floor; elevation: number; rise: number };
+
+/** Whole building, spaced dollhouse levels, or an individual cutaway. */
+export type BuildingView = "Building" | "Separated" | "Current floor" | "Walk";
 
 /** A validated local preview. Distances and highlighted strips use cm. */
 export interface EditPreview {

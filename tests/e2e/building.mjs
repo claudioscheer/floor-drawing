@@ -271,8 +271,36 @@ try {
   floors = await read();
   assert.equal(floors[1].items.filter((i) => i.kind === "Stairs").length, 1);
   assert.ok(!floors[0].items.some((i) => i.kind === "Stairs"));
+  await button("3D");
+  const canvas = page.locator(".scene canvas");
+  await canvas.waitFor();
+  const pressed = async (name) =>
+    assert.equal(
+      await page
+        .getByRole("button", { name, exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+  await pressed("Building");
+  const stacked = await canvas.screenshot();
+  await button("Separated");
+  await pressed("Separated");
+  assert.ok(!stacked.equals(await canvas.screenshot()));
+  await title("Fit building");
+  await button("Current floor");
+  await pressed("Current floor");
+  assert.ok(!stacked.equals(await canvas.screenshot()));
+  await button("Building");
+  await floorButton.click();
+  await page
+    .locator(".floors .menu")
+    .getByRole("button", { name: "Floor 2", exact: true })
+    .click();
+  await pressed("Current floor");
   await button("Walk");
-  await page.locator("canvas").waitFor();
+  await canvas.waitFor();
+  const originalCanvas = await canvas.elementHandle();
+
   await button("Stairs → Floor 1");
   await page.locator(".floors").getByText("Floor 1", { exact: true }).waitFor();
   assert.equal(await page.locator(".journeys button").count(), 1);
@@ -282,6 +310,21 @@ try {
     .locator(".floors")
     .getByText("Ground floor", { exact: true })
     .waitFor();
+  await button("Elevator → Floor 2");
+  await page.locator(".floors").getByText("Floor 2", { exact: true }).waitFor();
+  await button("Go outside");
+  await page
+    .locator(".floors")
+    .getByText("Ground floor", { exact: true })
+    .waitFor();
+  const exterior = await canvas.screenshot();
+  await button("Go inside");
+  assert.ok(!exterior.equals(await canvas.screenshot()));
+  assert.ok(
+    await originalCanvas.evaluate((el) => el.isConnected),
+    "floor travel replaced the scene",
+  );
+  assert.deepEqual(await read(), floors);
   await button("Elevator → Floor 2");
   await page.locator(".floors").getByText("Floor 2", { exact: true }).waitFor();
   await button("2D");
@@ -321,6 +364,61 @@ try {
   await button("Print");
   const pdf = await page.pdf({ printBackground: true });
   assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
+  // A deterministic landing beside the starting point lets us walk directly
+  // onto each end of the staircase, without using the destination buttons.
+  const stairs = {
+    id: "flight",
+    kind: "Stairs",
+    x: 100,
+    y: 380,
+    w: 112,
+    h: 300,
+    angle: 0,
+    color: "#ceab86",
+    stops: ["down", "up"],
+  };
+  const levels = stairs.stops.map((id, n) => ({
+    id,
+    name: n ? "Upstairs" : "Downstairs",
+    items: [stairs],
+    openings: [],
+    rooms: [
+      {
+        id: "room" + n,
+        name: "Hall",
+        x: 0,
+        y: 0,
+        w: 600,
+        h: 600,
+        height: n ? 255 : 315,
+        finish: "#d5c6b7",
+      },
+    ],
+  }));
+  await page.evaluate((levels) => {
+    const key = "forma.prototype.v1";
+    const projects = JSON.parse(localStorage.getItem(key));
+    projects.find((p) => location.pathname.endsWith(p.id)).floors = levels;
+    localStorage.setItem(key, JSON.stringify(projects));
+  }, levels);
+  await page.reload();
+  await button("Walk");
+  await canvas.waitFor();
+  await page.keyboard.down("a");
+  await page
+    .locator(".floors")
+    .getByText("Upstairs", { exact: true })
+    .waitFor();
+  await page.keyboard.up("a");
+  const right = page.locator(".walkKeys button").last();
+  await right.hover();
+  await page.mouse.down();
+  await page
+    .locator(".floors")
+    .getByText("Downstairs", { exact: true })
+    .waitFor();
+  await page.mouse.up();
+  assert.deepEqual(await read(), levels);
   assert.deepEqual(errors, []);
   assert.deepEqual(
     results.filter((r) => !r.pass),
