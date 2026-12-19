@@ -61,38 +61,62 @@ export function resize(
       : "";
   return { next, error, neighbors, delta };
 }
-/** Move furniture by an explicit distance, including commands outside the model vocabulary. */
-export function suggest(
+/** Move a selected item or slide an opening along its wall, in centimeters. */
+export function translate(
   f: Floor,
-  id: string,
-  input: string,
-): Floor | undefined {
-  const i = f.items.find((i) => i.id === id);
-  if (!i) return;
-  const s = input.toLowerCase().replace(",", ".");
-  const match = s.match(/(\d+(?:\.\d+)?)\s*(cm|m)\b/);
-  const cm = match
-    ? Math.round(Number(match[1]) * (match[2] === "m" ? 100 : 1))
-    : 0;
-  const updated = { ...i };
-  if (/rotate|girar|gira/.test(s))
-    updated.angle =
-      (i.angle + (/left|esquerda|izquierda/.test(s) ? 270 : 90)) % 360;
-  else if (cm > 0 && cm < 3000) {
-    if (/left|esquerda|izquierda/.test(s)) updated.x -= cm;
-    else if (/right|direita|derecha/.test(s)) updated.x += cm;
-    else if (/up|cima|arriba/.test(s)) updated.y -= cm;
-    else if (/down|baixo|abajo/.test(s)) updated.y += cm;
-    else if (/wide|largura|ancho/.test(s)) updated.w = cm;
-    else return;
-  } else return;
-  return { ...f, items: f.items.map((a) => (i === a ? updated : a)) };
+  s: Selection,
+  direction: string,
+  distance: number,
+): EditPreview | undefined {
+  if (
+    "finish" in s ||
+    !Number.isFinite(distance) ||
+    distance <= 0 ||
+    distance > 10000
+  )
+    return;
+  const dx =
+    direction === "left" ? -distance : direction === "right" ? distance : 0;
+  const dy =
+    direction === "up" ? -distance : direction === "down" ? distance : 0;
+  if (!dx && !dy) return;
+  const pos = { x: s.x + dx, y: s.y + dy };
+  const result: EditPreview = { next: f, error: "", affected: [], strips: [] };
+  if ("angle" in s)
+    result.next = {
+      ...f,
+      items: f.items.map((i) => (i === s ? { ...i, ...pos } : i)),
+    };
+  else {
+    const opening = { ...s, ...pos };
+    if ((s.vertical ? dx : dy) || !fits(f, opening))
+      result.error = "Move along the wall and leave space for other openings.";
+    else
+      result.next = {
+        ...f,
+        openings: f.openings.map((o) => (o === s ? opening : o)),
+      };
+  }
+  return result;
+}
+
+/** Whether a room borders the center of this opening. */
+export function borders(r: Room, o: Opening) {
+  return o.vertical
+    ? (r.x === o.x || r.x + r.w === o.x) && o.y >= r.y && o.y <= r.y + r.h
+    : (r.y === o.y || r.y + r.h === o.y) && o.x >= r.x && o.x <= r.x + r.w;
+}
+
+/** Top edge of an opening above the floor in cm, including the sill. */
+export function openingTop(o: Opening) {
+  return o.kind === "window" ? 75 + (o.height ?? 145) : (o.height ?? 215);
 }
 
 function fits(f: Floor, o: Opening) {
   const t = o.vertical ? o.y : o.x,
     line = o.vertical ? o.x : o.y;
   return (
+    !f.rooms.some((r) => borders(r, o) && openingTop(o) > (r.height ?? 270)) &&
     walls(f).some(
       (w) =>
         w.vertical === o.vertical &&
@@ -120,7 +144,7 @@ function fits(f: Floor, o: Opening) {
 export function dimensions(
   f: Floor,
   s: Selection,
-  size: { w?: number; h?: number },
+  size: { w?: number; h?: number; height?: number },
   edge = "",
 ): EditPreview {
   const result: EditPreview = { next: f, error: "", affected: [], strips: [] };
@@ -128,6 +152,41 @@ export function dimensions(
     h = size.h ?? ("h" in s ? s.h : 1);
   if (![w, h].every((n) => Number.isFinite(n) && n >= 1 && n <= 10000)) {
     result.error = "Enter a size between 1 cm and 100 m.";
+    return result;
+  }
+  if (size.height !== undefined) {
+    const { height } = size;
+    if (
+      !Number.isFinite(height) ||
+      height < 1 ||
+      height > 10000 ||
+      size.w !== undefined ||
+      size.h !== undefined
+    )
+      result.error = "Enter a size between 1 cm and 100 m.";
+    else if ("vertical" in s) {
+      const o = { ...s, height };
+      if (
+        f.rooms.some((r) => borders(r, o) && openingTop(o) > (r.height ?? 270))
+      )
+        result.error = "The opening must fit below the ceiling.";
+      else
+        result.next = {
+          ...f,
+          openings: f.openings.map((a) => (a === s ? o : a)),
+        };
+    } else if ("angle" in s)
+      result.next = {
+        ...f,
+        items: f.items.map((i) => (i === s ? { ...i, height } : i)),
+      };
+    else if (f.openings.some((o) => borders(s, o) && openingTop(o) > height))
+      result.error = "The opening must fit below the ceiling.";
+    else
+      result.next = {
+        ...f,
+        rooms: f.rooms.map((r) => (r === s ? { ...r, height } : r)),
+      };
     return result;
   }
   const sx = edge.includes("w") ? -1 : edge.includes("e") ? 1 : 0;

@@ -1,3 +1,4 @@
+import { layoutTarget, normalizeRequest } from "./layout";
 import { Tokenizer } from "@huggingface/tokenizers";
 import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
 import wasm from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
@@ -27,8 +28,10 @@ async function load() {
     InferenceSession.create(await (await file(name)).arrayBuffer(), {
       executionProviders: ["wasm"],
     });
-  const encoder = await session("encoder.onnx");
-  const decoder = await session("step.onnx");
+  const router = Array.isArray(task.intents)
+    ? await session("edits.onnx")
+    : undefined;
+  let original: Promise<InferenceSession[]> | undefined;
   function embed(ids: number[], shape: number[]) {
     const data = new Float32Array(ids.length * 512);
     ids.forEach((id, index) => {
@@ -40,9 +43,35 @@ async function load() {
   return async (source: string) => {
     const ids = tokenizer.encode(source).ids;
     if (ids.length > task.max_source_length) throw Error("Too long");
-    const { memory } = await encoder.run({
-      embeddings: embed(ids, [1, ids.length, 512]),
-    });
+    const embeddings = embed(ids, [1, ids.length, 512]);
+    if (router) {
+      const { scores } = await router.run({ embeddings });
+      const logits = Array.from(scores.data, Number);
+      const peak = Math.max(...logits);
+      const confidence =
+        1 / logits.reduce((sum, value) => sum + Math.exp(value - peak), 0);
+      const intent: unknown = task.intents[logits.indexOf(peak)];
+      const q = normalizeRequest(source.slice(source.indexOf("\n") + 1));
+      const compatible =
+        intent === "addRoom" || intent === "addFloor"
+          ? layoutTarget(q) !== undefined
+          : intent === "decline" ||
+            intent === "connect" ||
+            intent === "addItem" ||
+            intent === "addOpening" ||
+            intent === "rotate" ||
+            /\d|\b(half a met(?:er|re)|meio metro|medio metro)\b/.test(q);
+      if (
+        compatible &&
+        typeof intent === "string" &&
+        intent !== "other" &&
+        confidence >= 0.7
+      )
+        return JSON.stringify({ intent, confidence });
+    }
+    original ??= Promise.all([session("encoder.onnx"), session("step.onnx")]);
+    const [encoder, decoder] = await original;
+    const { memory } = await encoder.run({ embeddings });
     let past: Tensor = new Tensor(
       "float32",
       new Float32Array(0),

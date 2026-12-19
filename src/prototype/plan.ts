@@ -30,6 +30,7 @@ export const catalog: Record<string, [number, number, string]> = {
   "TV unit": [165, 43, "#745641"],
   Desk: [145, 64, "#b99068"],
   Stairs: [112, 300, "#ceab86"],
+  Elevator: [160, 160, "#7b9492"],
 };
 /** Create a catalog item centered at x,y in cm. */
 export function item(
@@ -277,6 +278,9 @@ export function samples(): Project[] {
           r.name = "Guest room";
           upper.items.push(item("Bed", r.x + r.w / 2, r.y + 125));
         }
+      for (const floor of [f, upper])
+        for (const i of floor.items)
+          if (i.kind === "Stairs") i.stops = [f.id, upper.id];
       floors.push(upper);
     }
     return {

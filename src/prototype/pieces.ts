@@ -1,5 +1,49 @@
-import type { Floor, Piece } from "@fp/types";
+import { footprint, inside } from "./placement";
+import type { Box, Floor, Piece, Selection } from "@fp/types";
+import { openingTop } from "./edits";
 import { catalog, walls } from "./plan";
+/** Vertical size of the selected model in centimeters, independent of plan depth. */
+export function heightOf(s: Selection) {
+  if (s.height !== undefined) return s.height;
+  if ("finish" in s) return 270;
+  if ("vertical" in s) return s.kind === "window" ? 145 : 215;
+  return topOf(
+    pieces({ id: "", name: "", rooms: [], items: [s], openings: [] }, true),
+  );
+}
+function topOf(parts: Piece[]) {
+  return Math.max(...parts.map((p) => p.z + p.d / 2));
+}
+
+// Split continuous runs wherever the neighboring ceiling heights can change.
+function wallSections(f: Floor) {
+  return walls(f).flatMap(({ vertical, line, a, b }) => {
+    const ranges = f.rooms.flatMap((r) => {
+      const [offset, length, at, depth] = vertical
+        ? [r.y, r.h, r.x, r.w]
+        : [r.x, r.w, r.y, r.h];
+      if (
+        (line !== at && line !== at + depth) ||
+        offset >= b ||
+        offset + length <= a
+      )
+        return [];
+      return [{ start: offset, end: offset + length, height: r.height ?? 270 }];
+    });
+    const edges = [...new Set(ranges.flatMap((r) => [r.start, r.end]))].sort(
+      (x, y) => x - y,
+    );
+    return edges.slice(1).map((end, index) => {
+      const start = edges[index];
+      const height = Math.max(
+        ...ranges
+          .filter((r) => r.start <= start && r.end >= end)
+          .map((r) => r.height),
+      );
+      return { vertical, line, a: start, b: end, height };
+    });
+  });
+}
 /** Convert one plan to solid pieces. Heights are cut down for dollhouse views. */
 export function pieces(f: Floor, full = false): Piece[] {
   const all: Piece[] = [];
@@ -23,10 +67,32 @@ export function pieces(f: Floor, full = false): Piece[] {
     if (w > 0 && h > 0 && d > 0)
       all.push({ x, y, z, w, h, d, color, angle, radius, shape });
   }
-  for (const r of f.rooms)
-    part(r.x + r.w / 2, r.y + r.h / 2, -10, r.w + 10, r.h + 10, 20, r.finish);
-  const high = full ? 270 : 117;
-  for (const { vertical, line, a, b } of walls(f)) {
+  for (const r of f.rooms) {
+    let slabs: Box[] = [{ x: r.x - 5, y: r.y - 5, w: r.w + 10, h: r.h + 10 }];
+    for (const i of f.items) {
+      if (i.kind !== "Stairs" || i.stops?.[1] !== f.id) continue;
+      const hole = footprint(i);
+      if (!inside(r, hole)) continue;
+      const strip = slabs.flatMap((s) => {
+        const x = Math.max(s.x, hole.x),
+          y = Math.max(s.y, hole.y),
+          right = Math.min(s.x + s.w, hole.x + hole.w),
+          bottom = Math.min(s.y + s.h, hole.y + hole.h);
+        if (x >= right || y >= bottom) return [s];
+        return [
+          { ...s, h: y - s.y },
+          { ...s, y: bottom, h: s.y + s.h - bottom },
+          { x: s.x, y, w: x - s.x, h: bottom - y },
+          { x: right, y, w: s.x + s.w - right, h: bottom - y },
+        ];
+      });
+      slabs = strip;
+    }
+    for (const s of slabs)
+      part(s.x + s.w / 2, s.y + s.h / 2, -10, s.w, s.h, 20, r.finish);
+  }
+  for (const { vertical, line, a, b, height } of wallSections(f)) {
+    const high = full ? height : Math.min(117, height);
     const pos = (u: number) => (vertical ? [line, u] : [u, line]);
     function run(
       start: number,
@@ -59,22 +125,25 @@ export function pieces(f: Floor, full = false): Piece[] {
         end = u + o.w / 2;
       run(cursor, start);
       cursor = end;
+      const top = Math.min(openingTop(o), high);
       if (o.kind === "window") {
         const sill = full ? 75 : 34;
         run(start, end, 0, sill);
         run(start, end, sill, sill + 4, ink, 10);
         for (const v of [start + 2, u, end - 2])
-          run(v - 2, v + 2, sill, Math.min(220, high), ink, 6);
-        run(start, end, Math.min(220, high) - 4, Math.min(220, high), ink, 8);
+          run(v - 2, v + 2, sill, top, ink, 6);
+        run(start, end, top - 4, top, ink, 8);
       } else {
         for (const v of [start + 2, end - 2])
-          run(v - 2, v + 2, 0, Math.min(215, high), wood, 15);
+          run(v - 2, v + 2, 0, top, wood, 15);
       }
-      if (full) run(start, end, 220, high);
+      run(start, end, top, high);
     }
     run(cursor, b + 7);
   }
   for (const i of f.items) {
+    const first = all.length;
+    const high = full ? 270 : 117;
     const { kind: k, color: c, angle } = i;
     const [w, h] = catalog[k];
     const scaleX = i.w / w,
@@ -171,15 +240,32 @@ export function pieces(f: Floor, full = false): Piece[] {
           "ball",
         );
       }
+    } else if (k === "Elevator") {
+      const open = i.stops?.includes(f.id);
+      box(0, 0, 3, w, h, 6, c);
+      box(0, -h / 2 + 4, high / 2, w, 8, high, c);
+      for (const side of [-1, 1]) {
+        box(side * (w / 2 - 4), 0, high / 2, 8, h, high, c);
+        box(side * (w / 2 - 16), h / 2 - 4, high / 2, 32, 8, high, "#435050");
+      }
+      if (!open) box(0, h / 2 - 4, high / 2, w - 64, 8, high, "#a6baba");
+      else box(0, h / 2 - 4, high - 8, w - 64, 8, 16, "#495553");
     } else if (k === "Stairs") {
+      const landing = i.stops?.[1] === f.id;
+      const rise = full
+        ? (f.rooms.find(
+            (r) =>
+              i.x >= r.x && i.y >= r.y && i.x <= r.x + r.w && i.y <= r.y + r.h,
+          )?.height ?? 270)
+        : high;
       for (let j = 0; j < 12; j++)
         box(
           0,
           h / 2 - (h * (j + 0.5)) / 12,
-          ((j + 1) * high) / 24,
+          landing ? -((12 - j) * rise) / 12 : ((j + 1) * rise) / 24,
           w,
           h / 12,
-          ((j + 1) * high) / 12,
+          landing ? 10 : ((j + 1) * rise) / 12,
           c,
         );
     } else if (k === "Sink" || k === "Bathtub" || k === "Toilet") {
@@ -214,6 +300,14 @@ export function pieces(f: Floor, full = false): Piece[] {
       } else {
         circle(0, 0, z + 12, 22, 15, "#efe4ce");
         circle(0, 0, z + 23, 19, 12, "#6e864c");
+      }
+    }
+    if (i.height !== undefined) {
+      const parts = all.slice(first);
+      const ratio = i.height / topOf(parts);
+      for (const p of parts) {
+        p.z *= ratio;
+        p.d *= ratio;
       }
     }
   }

@@ -112,7 +112,7 @@ header {
 .search,
 .segment,
 .facts,
-.float.floors,
+.float.picker,
 .zoom,
 .swatches,
 form {
@@ -599,8 +599,10 @@ dialog input,
   height: 58px;
 }
 .floors {
-  top: 20px;
   left: 20px;
+}
+.picker {
+  top: 20px;
   padding: 4px;
   z-index: 3;
 }
@@ -614,10 +616,6 @@ dialog input,
 }
 .styles {
   right: 20px;
-  top: 20px;
-  padding: 11px;
-  font-size: 14px;
-  font-weight: 550;
 }
 .zoom {
   bottom: 22px;
@@ -1072,23 +1070,6 @@ dialog input,
   width: 1px;
   background: var(--line);
 }
-.styles {
-  padding: 0;
-}
-.styles select {
-  appearance: none;
-  padding: 12px 42px 12px 15px;
-  background: transparent;
-  width: 100%;
-  border-radius: inherit;
-}
-.styles svg {
-  position: absolute;
-  pointer-events: none;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-}
 .assistant {
   width: min(500px, 56vw);
 }
@@ -1362,14 +1343,7 @@ dialog input,
   .styles {
     width: auto;
   }
-  .styles select {
-    padding: 12px 30px 12px 10px;
-    font-size: 13px;
-  }
-  .styles svg {
-    right: 8px;
-  }
-  .floors > button {
+  .picker > button {
     font-size: 13px;
     padding-inline: 6px;
   }
@@ -1421,4 +1395,39 @@ dialog input,
   .props {
     max-height: calc(36% - 30px);
   }
+}
+
+.stops {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+.props .stops label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.props .stops input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--green);
+  padding: 0;
+}
+.journeys {
+  position: absolute;
+  top: 76px;
+  left: 18px;
+  display: grid;
+  max-height: 45%;
+  overflow: auto;
+  padding: 3px;
+  gap: 8px;
+  z-index: 2;
+}
+.journeys button {
+  position: relative;
+  padding: 11px 14px;
+  text-align: left;
+  font-size: 14px;
 }

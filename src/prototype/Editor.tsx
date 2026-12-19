@@ -1,3 +1,5 @@
+import { connect, connector, linkedFloors } from "./connections";
+import { placeItems } from "./placement";
 import { lazy, Suspense, useState, useRef, type PointerEvent } from "react";
 import {
   ArrowLeft,
@@ -18,6 +20,7 @@ import {
   Sparkles,
   ArrowUp,
   Layers,
+  Palette,
   Printer,
   ChevronDown,
   Check,
@@ -32,6 +35,8 @@ import type {
   ModelResult,
 } from "@fp/types";
 import { bounds, catalog, empty, item, openingAt, overlaps, uid } from "./plan";
+import { layoutTarget, normalizeRequest } from "./layout";
+import { heightOf } from "./pieces";
 import { dimensions, stretch } from "./edits";
 import { Handles } from "./Handles";
 import { Language, useLanguage } from "./language";
@@ -62,7 +67,15 @@ function length(value: string) {
 }
 /** Prototype drawing workspace. */
 export function Editor({ p }: { p: Project }) {
-  const { open, edit, change, past, future, history, saved } = useWorkspace();
+  const {
+    open,
+    edit: commit,
+    change,
+    past,
+    future,
+    history,
+    saved,
+  } = useWorkspace();
   const { t, label, number, locale } = useLanguage();
   const sequence = useRef(0);
   const [phase, status] = useState(""),
@@ -76,7 +89,7 @@ export function Editor({ p }: { p: Project }) {
     [filter, B] = useState(""),
     [notice, N] = useState(""),
     [text, A] = useState(""),
-    [floors, U] = useState(false);
+    [menu, setMenu] = useState<"floor" | "style" | null>(null);
   const f = p.floors.find((a) => a.id === fid) ?? p.floors[0];
   const previous = p.floors[p.floors.indexOf(f) - 1];
   const [cam, C] = useState(() => frame(f)),
@@ -104,7 +117,7 @@ export function Editor({ p }: { p: Project }) {
     T(tool);
     P(undefined);
     N("");
-    U(false);
+    setMenu(null);
     G(undefined);
   }
   function showFloor(next: Floor) {
@@ -112,12 +125,25 @@ export function Editor({ p }: { p: Project }) {
     select();
     C(frame(next));
   }
+  function edit(next: Floor, add = false) {
+    const ok = commit(next, add);
+    if (!ok) N("No clear space across these floors.");
+    return ok;
+  }
   function addFloor(copy: boolean, layout = false) {
     const floor = copy
       ? { ...structuredClone(f), id: uid(), name: f.name + " copy" }
       : empty("Floor " + p.floors.length);
     if (layout) floor.items = [];
-    edit(floor, true);
+    // A duplicate is a new story, not a second reference to a shaft.
+    if (copy) {
+      floor.items = floor.items
+        .filter((i) => !i.stops)
+        .map((i) => ({ ...i, id: uid() }));
+      floor.rooms = floor.rooms.map((r) => ({ ...r, id: uid() }));
+      floor.openings = floor.openings.map((o) => ({ ...o, id: uid() }));
+    }
+    if (!edit(floor, true)) return;
     showFloor(floor);
     V("2D");
   }
@@ -202,7 +228,7 @@ export function Editor({ p }: { p: Project }) {
     }
     const a = mouse(e);
     N("");
-    U(false);
+    setMenu(null);
     const key =
       (e.target as Element).closest("[data-id]")?.getAttribute("data-id") ?? "";
     if (tool === "Door" || tool === "Window") {
@@ -303,8 +329,8 @@ export function Editor({ p }: { p: Project }) {
       });
     } else edit(next);
   }
-  function measure(axis: "w" | "h", n: number) {
-    const key = axis === "w" ? "Width" : "Depth";
+  function measure(axis: "w" | "h" | "height", n: number) {
+    const key = axis === "w" ? "Width" : axis === "h" ? "Depth" : "Height";
     return (
       <form
         className="size"
@@ -341,7 +367,12 @@ export function Editor({ p }: { p: Project }) {
   async function submit() {
     const q = text.trim();
     if (!q || phase) return;
+    const creating =
+      /\b(add|place|create|adicione|crie|coloque|añade|agrega|crea|pon)\b/i.test(
+        q,
+      );
     if (
+      !creating &&
       /window|janela|ventana/i.test(q) &&
       hole?.kind !== "window" &&
       /size|reduce|largura|ancho|tamanho|tamaño|width|wide/i.test(q)
@@ -350,6 +381,7 @@ export function Editor({ p }: { p: Project }) {
       return;
     }
     if (
+      !creating &&
       /door|porta|puerta/i.test(q) &&
       hole?.kind !== "door" &&
       /size|reduce|largura|ancho|tamanho|tamaño|width|wide/i.test(q)
@@ -373,20 +405,89 @@ export function Editor({ p }: { p: Project }) {
           ?.floors.includes(f)
       )
         return;
-      const outcome = interpret(result.raw, q, f, selected, {
-        x: cam.x + cam.w / 2,
-        y: cam.y + cam.h / 2,
-      });
+      const outcome = interpret(
+        result.raw,
+        q,
+        f,
+        selected,
+        {
+          x: cam.x + cam.w / 2,
+          y: cam.y + cam.h / 2,
+        },
+        "Floor " + p.floors.length,
+        p.floors,
+      );
       report({ ...result, rule: outcome?.rule });
       if (!outcome) {
-        N(!selected ? "Select an object to resize." : "Try another request.");
+        N(
+          layoutTarget(normalizeRequest(q))
+            ? "Check the room sizes and use items from Furniture."
+            : !selected &&
+                /move|shift|rotate|mova|mueve|gir|width|wide|high|height|altura|ancho|largura/i.test(
+                  q,
+                )
+              ? "Select the item you want to change."
+              : "Try another request.",
+        );
         return;
       }
+      const newFloor = outcome.edit.next.id !== f.id;
+      const added = outcome.edit.next.items.slice(
+        newFloor ? 0 : f.items.length,
+      );
+      const link = added.find(connector);
+      if (
+        (link || (obj && connector(obj))) &&
+        !linkedFloors(p.floors, outcome.edit.next, newFloor)
+      ) {
+        N("No clear space across these floors.");
+        return;
+      }
+      const addedRoom =
+        outcome.edit.next.id === f.id &&
+        outcome.edit.next.rooms.length > f.rooms.length
+          ? outcome.edit.next.rooms.at(-1)
+          : undefined;
       const description = [
         t(outcome.action),
-        outcome.kind ? t(outcome.kind) : title,
-        outcome.detail,
+        addedRoom?.literalName
+          ? addedRoom.name
+          : outcome.kind
+            ? t(outcome.kind)
+            : title,
+        outcome.detail ? t(outcome.detail) : "",
+        link?.stops?.length === 1
+          ? t("Add another floor to connect.")
+          : link?.stops
+              ?.map((id) =>
+                label(
+                  p.floors.find((g) => g.id === id)?.name ??
+                    outcome.edit.next.name,
+                ),
+              )
+              .join(" ↔ "),
+        !addedRoom && outcome.edit.next.id === f.id && added.length > 1
+          ? added
+              .slice(1)
+              .map((i) => t(i.kind))
+              .join(", ")
+          : "",
+        outcome.edit.next.id !== f.id
+          ? outcome.edit.next.rooms
+              .map((r) => (r.literalName ? r.name : t(r.name)))
+              .join(", ")
+          : "",
+        outcome.edit.next.rooms.length > f.rooms.length &&
+        outcome.edit.next.id === f.id
+          ? outcome.edit.next.items
+              .slice(f.items.length)
+              .map((i) => t(i.kind))
+              .join(", ")
+          : "",
         outcome.w ? t("Width") + " " + number(outcome.w / 100) + " m" : "",
+        outcome.height
+          ? t("Height") + " " + number(outcome.height / 100) + " m"
+          : "",
         outcome.h ? t("Depth") + " " + number(outcome.h / 100) + " m" : "",
         outcome.action === "Move" ? q : "",
       ]
@@ -427,10 +528,18 @@ export function Editor({ p }: { p: Project }) {
     edit(next);
     select();
   }
-  const blank = !f.rooms.length && !f.items.length;
+  const blank = !proposal && !f.rooms.length && !f.items.length;
+  const display =
+    proposal && (shown.id !== f.id || shown.rooms.length !== f.rooms.length)
+      ? frame(shown)
+      : cam;
+  const view = [display.x, display.y, display.w, display.h].join(" ");
   return (
     <div
       className="editor"
+      onPointerDown={(e) => {
+        if (!(e.target as Element).closest(".picker")) setMenu(null);
+      }}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (
@@ -533,21 +642,12 @@ export function Editor({ p }: { p: Project }) {
                 } else G({ ...drag, now });
               }}
             >
-              {previous && below && (
+              {shown.id === f.id && previous && below && (
                 <div className="underlay">
-                  <Drawing
-                    floor={previous}
-                    mode="Technical"
-                    view={[cam.x, cam.y, cam.w, cam.h].join(" ")}
-                  />
+                  <Drawing floor={previous} mode="Technical" view={view} />
                 </div>
               )}
-              <Drawing
-                floor={shown}
-                selected={id}
-                mode={style}
-                view={[cam.x, cam.y, cam.w, cam.h].join(" ")}
-              >
+              <Drawing floor={shown} selected={id} mode={style} view={view}>
                 {proposal?.strips?.map((strip, i) => (
                   <rect
                     key={i}
@@ -636,20 +736,33 @@ export function Editor({ p }: { p: Project }) {
                 );
               })}
             </aside>
-            <label className="styles float">
-              <select
-                aria-label={t("Plan style")}
-                value={style}
-                onChange={(e) => Y(e.target.value)}
+            <div className="styles picker float">
+              <button
+                title={t("Plan style")}
+                aria-expanded={menu === "style"}
+                onClick={() => setMenu(menu === "style" ? null : "style")}
               >
-                {["Furnished", "Technical", "Presentation"].map((s) => (
-                  <option key={s} value={s}>
-                    {t(s)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={16} />
-            </label>
+                <Palette />
+                {t(style)}
+                <ChevronDown size={15} />
+              </button>
+              {menu === "style" && (
+                <div className="menu">
+                  {["Furnished", "Technical", "Presentation"].map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => {
+                        Y(s);
+                        setMenu(null);
+                      }}
+                    >
+                      {t(s)}
+                      {style === s && <Check />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             {blank && tool === "Select" && (
               <div className="start">
                 <h2>{t("Start your floor plan")}</h2>
@@ -688,8 +801,18 @@ export function Editor({ p }: { p: Project }) {
                         <button
                           key={k}
                           onClick={() => {
-                            edit({ ...f, items: [...f.items, i] });
-                            select(i.id);
+                            const next = connector(i)
+                              ? connect(p.floors, f, k, i)
+                              : placeItems(f, [k], i);
+                            if (!next) {
+                              N(
+                                connector(i)
+                                  ? "No clear space across these floors."
+                                  : "There is not enough free space for that furniture.",
+                              );
+                              return;
+                            }
+                            if (edit(next)) select(next.items.at(-1)?.id);
                           }}
                         >
                           <svg
@@ -734,13 +857,19 @@ export function Editor({ p }: { p: Project }) {
                     {t("Name")}
                     <input
                       key={room.id + room.name}
-                      defaultValue={label(room.name)}
+                      defaultValue={
+                        room.literalName ? room.name : label(room.name)
+                      }
                       onKeyDown={(e) => {
                         if (e.key === "Enter") e.currentTarget.blur();
                       }}
                       onBlur={(e) => {
                         const name = e.target.value.trim();
-                        if (name && name !== label(room.name))
+                        if (
+                          name &&
+                          name !==
+                            (room.literalName ? room.name : label(room.name))
+                        )
                           edit({
                             ...f,
                             rooms: f.rooms.map((r) =>
@@ -759,6 +888,61 @@ export function Editor({ p }: { p: Project }) {
                       active && "h" in active ? active.h : selected.h,
                     )}
                 </div>
+                {(!obj || !connector(obj)) &&
+                  measure("height", heightOf(selected))}
+                {obj && connector(obj) && (
+                  <div className="stops">
+                    <strong>
+                      {t(
+                        obj.kind === "Elevator"
+                          ? "Elevator stops"
+                          : "Connected floors",
+                      )}
+                    </strong>
+                    {p.floors.length === 1 && (
+                      <small>{t("Add another floor to connect.")}</small>
+                    )}
+                    {p.floors.map((g, index) => {
+                      const stops = obj.stops ?? [f.id];
+                      const checked = stops.includes(g.id);
+                      const stairs = obj.kind === "Stairs";
+                      return (
+                        <label key={g.id}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={
+                              stairs
+                                ? g === f ||
+                                  Math.abs(p.floors.indexOf(f) - index) !== 1 ||
+                                  checked
+                                : checked && (stops.length <= 2 || g === f)
+                            }
+                            onChange={() => {
+                              const ids = p.floors
+                                .filter((level) =>
+                                  stairs
+                                    ? level === f || level === g
+                                    : level === g
+                                      ? !checked
+                                      : stops.includes(level.id),
+                                )
+                                .map((l) => l.id);
+                              const next = {
+                                ...f,
+                                items: f.items.map((i) =>
+                                  i === obj ? { ...obj, stops: ids } : i,
+                                ),
+                              };
+                              if (edit(next)) N("");
+                            }}
+                          />
+                          {label(g.name)}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
                 {room && (
                   <div className="area">
                     {t("Area")}
@@ -874,8 +1058,7 @@ export function Editor({ p }: { p: Project }) {
               {(phase || resizing) && (
                 <div className="hint" role="status">
                   {phase
-                    ? t(phase) +
-                      (phase === "Loading model…" ? " · 305 MiB" : "")
+                    ? t(phase)
                     : resizing?.error
                       ? t(resizing.error)
                       : active
@@ -894,7 +1077,13 @@ export function Editor({ p }: { p: Project }) {
                     <button
                       className="primary"
                       onClick={() => {
-                        edit(proposal.next);
+                        const added = proposal.next.id !== f.id;
+                        if (!edit(proposal.next, added)) return;
+                        if (
+                          added ||
+                          proposal.next.rooms.length !== f.rooms.length
+                        )
+                          showFloor(proposal.next);
                         P(undefined);
                         report(undefined);
                         A("");
@@ -978,19 +1167,27 @@ export function Editor({ p }: { p: Project }) {
           </>
         ) : (
           <Suspense fallback={<div className="start">{t("Loading 3D…")}</div>}>
-            <Scene floor={f} walk={mode === "Walk"} />
+            <Scene
+              floor={f}
+              walk={mode === "Walk"}
+              floors={p.floors}
+              travel={showFloor}
+            />
           </Suspense>
         )}
-        <div className="floors float">
-          <button onClick={() => U(!floors)}>
+        <div className="floors picker float">
+          <button
+            aria-expanded={menu === "floor"}
+            onClick={() => setMenu(menu === "floor" ? null : "floor")}
+          >
             <Layers />
-            {label(f.name)}
+            {label(shown.name)}
             <ChevronDown size={15} />
           </button>
           <button title={t("Add floor")} onClick={() => addFloor(false)}>
             <Plus />
           </button>
-          {floors && (
+          {menu === "floor" && (
             <div className="menu">
               {p.floors.map((g) => (
                 <button key={g.id} onClick={() => showFloor(g)}>
@@ -1014,7 +1211,7 @@ export function Editor({ p }: { p: Project }) {
                 <button
                   onClick={() => {
                     H(!below);
-                    U(false);
+                    setMenu(null);
                   }}
                 >
                   {t(below ? "Hide floor below" : "Show floor below")}

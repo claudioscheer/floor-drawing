@@ -6,11 +6,21 @@ export type Point = { x: number; y: number };
 /** Axis-aligned bounds in cm. */
 export type Box = Point & { w: number; h: number };
 /** Room footprint and interior finish. */
-export type Room = Box & { id: string; name: string; finish: string };
+export type Room = Box & {
+  height?: number;
+  id: string;
+  name: string;
+  /** A label explicitly requested in a particular language. */
+  literalName?: boolean;
+  finish: string;
+};
 /** Movable item with clockwise orientation in degrees. */
 export type Item = Box & {
   id: string;
   kind: string;
+  /** Ordered floor IDs served by a staircase or elevator. Mirrors share one item ID. */
+  stops?: string[];
+  height?: number;
   angle: number;
   color: string;
 };
@@ -20,6 +30,7 @@ export type Opening = Point & {
   kind: "door" | "window";
   vertical: boolean;
   w: number;
+  height?: number;
   flip?: boolean;
 };
 /** One editable story. */

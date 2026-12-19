@@ -1,3 +1,4 @@
+import { linkedFloors } from "./connections";
 import { create } from "zustand";
 import { empty, samples, uid } from "./plan";
 import type { Floor, Project } from "@fp/types";
@@ -21,7 +22,7 @@ interface Workspace {
   open: (id: string) => void;
   change: (p: Project) => void;
   add: (p?: Project, duplicate?: boolean) => void;
-  edit: (floor: Floor, add?: boolean) => void;
+  edit: (floor: Floor, add?: boolean) => boolean;
   history: (redo: boolean) => void;
 }
 /** Local project store. Only committed edits reach history and browser storage. */
@@ -62,16 +63,17 @@ export const useWorkspace = create<Workspace>((set, get) => ({
   edit(floor, add = false) {
     const { projects, id, past, change } = get();
     const p = projects.find((p) => p.id === id);
-    if (!p) return;
+    if (!p) return false;
+    const floors = linkedFloors(p.floors, floor, add);
+    if (!floors) return false;
     set({ past: [...past.slice(-39), p], future: [] });
     change({
       ...p,
       edited: true,
       modified: Date.now(),
-      floors: add
-        ? [...p.floors, floor]
-        : p.floors.map((f) => (f.id === floor.id ? floor : f)),
+      floors,
     });
+    return true;
   },
   history(redo) {
     const { id, projects, past, future, change } = get();

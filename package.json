@@ -11,12 +11,16 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run",
-    "test:e2e": "node tests/e2e/prototype.mjs",
-    "test:all": "vitest run && node tests/e2e/prototype.mjs",
+    "test:e2e": "node tests/e2e/prototype.mjs && node tests/e2e/building.mjs",
+    "test:model": "node tests/e2e/model-stress.mjs && node tests/e2e/model-session.mjs",
+    "test:all": "npm run test && npm run test:e2e && npm run test:model",
     "corpus:build": "NODE_OPTIONS='--disable-warning=ExperimentalWarning' tsx corpus/build.ts",
     "intent:demo": "nlu/.venv/bin/python nlu/serve.py",
     "prototype": "vite",
-    "model:export": "nlu/.venv/bin/python nlu/export_browser.py"
+    "model:export": "nlu/.venv/bin/python nlu/export_browser.py && if [ -f nlu/output/edits/forma-trained.zip ]; then npm run model:install-edits; fi",
+    "model:prepare-edits": "nlu/.venv/bin/python nlu/colab_edits.py prepare",
+    "model:install-edits": "nlu/.venv/bin/python nlu/export_edits.py nlu/output/edits/forma-trained.zip",
+    "model:evaluate-edits": "nlu/.venv/bin/python nlu/evaluate_edits.py"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

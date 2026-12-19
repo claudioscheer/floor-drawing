@@ -67,14 +67,14 @@ class Step(torch.nn.Module):
         return self.head(self.norm(x)).argmax(-1).int(), torch.stack(present)
 
 
-def export(module, inputs, outputs, axes, name):
+def export(module, inputs, outputs, axes, name, *, unsigned=False):
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / 'model.onnx'
         torch.onnx.export(module.eval(), tuple(inputs.values()), path, dynamo=False,
                           input_names=list(inputs), output_names=outputs,
                           dynamic_axes=axes, opset_version=17)
         quantize_dynamic(path, OUT / name, op_types_to_quantize=['MatMul'],
-                         weight_type=QuantType.QInt8, per_channel=True)
+                         weight_type=QuantType.QUInt8 if unsigned else QuantType.QInt8, per_channel=True)
 
 
 @torch.no_grad()

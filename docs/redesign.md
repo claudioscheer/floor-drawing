@@ -126,12 +126,12 @@ We also tried the following requests directly with the local Python predictor. T
 
 We ran the same 16 probes in Chromium against the quantized export. All responses parsed as JSON, 15 had the expected outcome and nine matched the full expected command. The six height cases still failed. Another case changed the unit while preserving the length. The first request took 8.2 seconds including initialization from the local preview server. Median inference time was 1.3 seconds on this machine.
 
-With a window selected, "reduce the size of the window to 1m" produced the correct width and the browser test verified the applied measurement. The model misread "Move it 30 cm left" as a resize. The editor labels its local correction and keeps the model prediction visible for inspection.
+With a window selected, "reduce the size of the window to 1m" produced the correct width and the browser test verified the applied measurement. The model misread "Move it 30 cm left" as a resize. That baseline used a local rule to correct the movement. The [multilingual update](../README.md#browser-model) now recognizes the movement with a fine-tuned encoder. The editor checks the direction and distance before previewing the change.
 
 ### Future work
 
-- [ ] Explore layout generation after simple and contextual edits work reliably. Define how to represent multiple spaces, dimensions and relationships, then test placement and geometry checks. The current [action list](../corpus/actions.ts) expresses one command at a time.
-- [ ] Build varied synthetic examples in English, Portuguese and Spanish covering different building types, room counts, adjacencies, mixed units, multi-floor requests, incomplete instructions and impossible combinations. Reserve unfamiliar layouts and independently written requests for evaluation.
+- [ ] Extend the prototype’s rectangular room and single-row floor layouts to support explicit adjacency constraints and more varied arrangements. The current [action list](../corpus/actions.ts) expresses one command at a time.
+- [ ] Extend the multilingual synthetic examples to cover additional building types, adjacencies and mixed units. Reserve unfamiliar layouts and independently written requests for evaluation.
 
 ## Prototype review
 

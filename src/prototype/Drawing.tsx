@@ -1,9 +1,46 @@
+import { footprint, intersects } from "./placement";
 import { useLanguage } from "./language";
 import { catalog } from "./plan";
 import type { Floor, Item, Opening, Room } from "@fp/types";
 import { bounds, walls } from "./plan";
 import type { ReactNode } from "react";
 
+function labelPosition(r: Room, floor: Floor) {
+  const obstacles = floor.items.filter((i) => i.kind !== "Rug").map(footprint);
+  for (const [a, b] of [
+    [0.5, 0.5],
+    [0.5, 0.68],
+    [0.5, 0.82],
+    [0.5, 0.32],
+    [0.5, 0.17],
+    [0.5, 0.89],
+    [0.3, 0.5],
+    [0.7, 0.5],
+    [0.3, 0.8],
+    [0.7, 0.8],
+    [0.3, 0.42],
+    [0.7, 0.42],
+    [0.23, 0.38],
+    [0.77, 0.38],
+  ]) {
+    const x = r.x + r.w * a,
+      y = r.y + r.h * b;
+    if (
+      x - 91 < r.x ||
+      x + 91 > r.x + r.w ||
+      y - 34 < r.y ||
+      y + 30 > r.y + r.h
+    )
+      continue;
+    if (
+      !obstacles.some((o) =>
+        intersects(o, { x: x - 91, y: y - 34, w: 182, h: 64 }),
+      )
+    )
+      return "translate(" + x + " " + y + ")";
+  }
+  return "translate(" + (r.x + r.w / 2) + " " + (r.y + r.h / 2) + ")";
+}
 /** A furniture symbol in local plan coordinates, cm. */
 export function SymbolView({ i }: { i: Item }) {
   const { kind: k, color: c } = i;
@@ -82,6 +119,18 @@ export function SymbolView({ i }: { i: Item }) {
         <>
           {rect(0, 0, w, h)}
           {rect(0, 0, w - 16, h - 16, "transparent")}
+        </>
+      ) : k === "Elevator" ? (
+        <>
+          {rect(0, 0, w, h, c)}
+          {rect(0, 0, w - 16, h - 16, "#edf3f2")}
+          <path
+            d="M-28 35V-35l-16 16m16-16 16 16M28 -35V35l-16 -16m16 16 16 -16"
+            fill="none"
+            stroke="#385252"
+            strokeWidth="6"
+          />
+          <path d="M-45 76H45" stroke="#e9f5f0" strokeWidth="10" />
         </>
       ) : k === "Stairs" ? (
         <>
@@ -289,12 +338,7 @@ export function Drawing({
             />
           )}
           {mode !== "Presentation" && (
-            <g
-              className="roomname"
-              transform={
-                "translate(" + (r.x + r.w / 2) + " " + (r.y + r.h / 2) + ")"
-              }
-            >
+            <g className="roomname" transform={labelPosition(r, floor)}>
               <rect
                 x="-91"
                 width="182"
@@ -304,7 +348,7 @@ export function Drawing({
                 fill="#ffffffdf"
               />
               <text fontSize={22} fontWeight={700} textAnchor="middle" y="-7">
-                {label(r.name).slice(0, 16)}
+                {(r.literalName ? r.name : label(r.name)).slice(0, 16)}
               </text>
               <text textAnchor="middle" y="17" fontSize="17">
                 {number(+((r.w * r.h) / 10000).toFixed(1))} m²

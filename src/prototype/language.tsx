@@ -1,7 +1,9 @@
+import { roomNames } from "./roomNames";
 import { create } from "zustand";
 import { Globe2 } from "lucide-react";
 import type { Locale } from "@fp/types";
 const words: Record<string, [string, string]> = {
+  ...roomNames,
   Previous: ["Anterior", "Anterior"],
   Next: ["Próximo", "Siguiente"],
   Projects: ["Projetos", "Proyectos"],
@@ -93,7 +95,6 @@ const words: Record<string, [string, string]> = {
   "Hide floor below": ["Ocultar andar inferior", "Ocultar piso inferior"],
   Select: ["Selecionar", "Seleccionar"],
   Pan: ["Mover", "Desplazar"],
-  Room: ["Cômodo", "Habitación"],
   Door: ["Porta", "Puerta"],
   Window: ["Janela", "Ventana"],
   Furniture: ["Móveis", "Muebles"],
@@ -108,11 +109,6 @@ const words: Record<string, [string, string]> = {
   Presentation: ["Apresentação", "Presentación"],
   "Start your floor plan": ["Comece sua planta", "Empieza tu plano"],
   "Draw a room": ["Desenhar cômodo", "Dibujar habitación"],
-  "Living room": ["Sala de estar", "Sala de estar"],
-  "Dining room": ["Sala de jantar", "Comedor"],
-  Kitchen: ["Cozinha", "Cocina"],
-  Bedroom: ["Quarto", "Dormitorio"],
-  Bathroom: ["Banheiro", "Baño"],
   Hall: ["Hall", "Pasillo"],
   "Guest room": ["Quarto de hóspedes", "Habitación de invitados"],
   Sofa: ["Sofá", "Sofá"],
@@ -132,9 +128,37 @@ const words: Record<string, [string, string]> = {
   Toilet: ["Vaso sanitário", "Inodoro"],
   "TV unit": ["Rack de TV", "Mueble de TV"],
   Desk: ["Escrivaninha", "Escritorio"],
+  Elevator: ["Elevador", "Ascensor"],
+  "Elevator stops": ["Paradas do elevador", "Paradas del ascensor"],
+  "Connected floors": ["Andares conectados", "Pisos conectados"],
+  "Add another floor to connect.": [
+    "Adicione outro andar para conectar.",
+    "Añade otro piso para conectar.",
+  ],
+  "No clear space across these floors.": [
+    "Não há espaço livre alinhado entre os andares.",
+    "No hay espacio libre alineado entre los pisos.",
+  ],
+  "There is not enough free space for that furniture.": [
+    "Não há espaço livre para esses móveis.",
+    "No hay espacio libre para esos muebles.",
+  ],
+  "That would cross a wall or another item. Choose a smaller change.": [
+    "Isso atravessaria uma parede ou outro objeto. Tente uma mudança menor.",
+    "Eso atravesaría una pared u otro objeto. Prueba un cambio menor.",
+  ],
   Stairs: ["Escada", "Escalera"],
   Name: ["Nome", "Nombre"],
   Width: ["Largura", "Ancho"],
+  Height: ["Altura", "Altura"],
+  "The opening must fit below the ceiling.": [
+    "A abertura deve ficar abaixo do teto.",
+    "La abertura debe quedar por debajo del techo.",
+  ],
+  "Move along the wall and leave space for other openings.": [
+    "Mova ao longo da parede e deixe espaço para outras aberturas.",
+    "Mueve a lo largo de la pared y deja espacio para otras aberturas.",
+  ],
   Depth: ["Profundidade", "Fondo"],
   Area: ["Área", "Área"],
   Finish: ["Acabamento", "Acabado"],
@@ -225,9 +249,13 @@ const words: Record<string, [string, string]> = {
     "Selecione a porta primeiro.",
     "Selecciona la puerta primero.",
   ],
-  "Select an object to resize.": [
-    "Selecione um objeto para redimensionar.",
-    "Selecciona un objeto para cambiar su tamaño.",
+  "Select the item you want to change.": [
+    "Selecione o item que você quer alterar.",
+    "Selecciona el elemento que quieres cambiar.",
+  ],
+  "Check the room sizes and use items from Furniture.": [
+    "Confira as medidas dos cômodos e use os itens de Móveis.",
+    "Revisa las medidas de las habitaciones y usa los artículos de Muebles.",
   ],
   "Try another request.": ["Tente outro pedido.", "Prueba otra solicitud."],
   "Model output": ["Resposta do modelo", "Respuesta del modelo"],

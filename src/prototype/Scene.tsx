@@ -1,21 +1,29 @@
 import { useLanguage } from "./language";
-import { useCallback, useState } from "react";
-import type { Floor } from "@fp/types";
+import { useCallback, useState, useRef } from "react";
+import type { Floor, Item } from "@fp/types";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { pieces } from "./pieces";
+import { walkView } from "./walk";
 import { bounds } from "./plan";
 /** Orbit the furnished story or explore from eye level. */
 export default function Scene({
   floor,
   walk,
+  floors,
+  travel,
 }: {
   floor: Floor;
   walk: boolean;
+  floors: Floor[];
+  travel: (to: Floor) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, label } = useLanguage();
   const [error, E] = useState(false);
+  const ride =
+    useRef<(i: Item, up: boolean, done: () => void) => void>(undefined);
+  const arrival = useRef<{ id: string; up: boolean }>(undefined);
   const attach = useCallback(
     (node: HTMLDivElement | null) => {
       if (!node) return;
@@ -75,15 +83,53 @@ export default function Scene({
       controls.target.set(x, 0, z);
       controls.maxPolarAngle = 1.54;
       controls.enabled = !walk;
-      const room = floor.rooms[0];
-      camera.position.set(
-        (room?.x ?? 0) + (room?.w ?? 0) * 0.5,
-        157,
-        (room?.y ?? 0) + (room?.h ?? 0) * 0.83,
-      );
-      camera.rotation.order = "YXZ";
-      camera.rotation.x = -0.25;
+      if (walk) {
+        const entry = arrival.current;
+        const view = walkView(
+          floor,
+          entry && floor.items.find((i) => i.id === entry.id),
+          entry?.up,
+        );
+        camera.position.set(view.x, 157, view.y);
+        camera.rotation.set(-0.25, view.yaw, 0, "YXZ");
+        arrival.current = undefined;
+      }
       const draw = () => renderer.render(scene, camera);
+      let frame = 0;
+      function position(i: Item, up: boolean, fraction: number, rise: number) {
+        const a = (i.angle * Math.PI) / 180;
+        const distance =
+          i.kind === "Stairs" ? (up ? 1 : -1) * (0.5 - fraction) * i.h : 0;
+        camera.position.set(
+          i.x - distance * Math.sin(a),
+          157 + rise,
+          i.y + distance * Math.cos(a),
+        );
+        camera.rotation.y = -a + (i.kind === "Elevator" || !up ? Math.PI : 0);
+        camera.rotation.x = -0.25;
+      }
+      ride.current = (i, up, done) => {
+        if (frame) return;
+        const start = performance.now();
+        const height =
+          floor.rooms.find(
+            (r) =>
+              i.x >= r.x && i.y >= r.y && i.x <= r.x + r.w && i.y <= r.y + r.h,
+          )?.height ?? 270;
+        function animate(time: number) {
+          const progress = Math.min(1, Math.max(0, (time - start) / 950));
+          const t = progress * progress * (3 - 2 * progress);
+          position(i, up, t, (up ? 1 : -1) * height * t);
+          draw();
+          if (progress < 1) frame = requestAnimationFrame(animate);
+          else {
+            arrival.current = { id: i.id, up };
+            frame = 0;
+            done();
+          }
+        }
+        frame = requestAnimationFrame(animate);
+      };
       const observer = new ResizeObserver(() => {
         const w = node.clientWidth,
           h = node.clientHeight;
@@ -130,6 +176,8 @@ export default function Scene({
       window.addEventListener("keydown", key);
       node.addEventListener("pointermove", move);
       return () => {
+        cancelAnimationFrame(frame);
+        ride.current = undefined;
         window.removeEventListener("keydown", key);
         node.removeEventListener("pointermove", move);
         observer.disconnect();
@@ -149,6 +197,31 @@ export default function Scene({
   );
   return (
     <div ref={attach} className="scene">
+      {walk && (
+        <div className="journeys">
+          {floor.items
+            .filter((i) => i.stops?.includes(floor.id))
+            .flatMap((i) =>
+              floors
+                .filter((g) => g !== floor && i.stops?.includes(g.id))
+                .map((g) => (
+                  <button
+                    className="float"
+                    key={i.id + g.id}
+                    onClick={() =>
+                      ride.current?.(
+                        i,
+                        floors.indexOf(g) > floors.indexOf(floor),
+                        () => travel(g),
+                      )
+                    }
+                  >
+                    {t(i.kind)} → {label(g.name)}
+                  </button>
+                )),
+            )}
+        </div>
+      )}
       <span>
         {t(
           error

@@ -24,6 +24,25 @@ try {
   await page.getByLabel("Search").fill("Willow");
   assert.equal(await page.locator("article").count(), 1);
   await button("Open Willow House");
+  const dropdownStyle = (selector) =>
+    page.locator(selector).evaluate((el) => {
+      const css = getComputedStyle(el);
+      return [
+        css.padding,
+        css.borderRadius,
+        css.boxShadow,
+        css.backgroundColor,
+        css.height,
+      ];
+    });
+  assert.deepEqual(
+    await dropdownStyle(".styles"),
+    await dropdownStyle(".floors"),
+  );
+  await title("Plan style");
+  await button("Technical");
+  await title("Plan style");
+  await button("Furnished");
   const width = page.getByLabel("Width", { exact: true });
   async function resize(edge, dx, dy) {
     const box = await page
@@ -94,12 +113,57 @@ try {
   await title("Undo");
   await page.locator("[data-item=Sofa]").click();
   const input = page.getByLabel("Describe a change");
-  await input.fill("Move it 30 cm left");
-  await input.press("Enter");
-  await page.locator(".prediction").waitFor({ timeout: 30000 });
-  await page.getByText(/Local rule/).waitFor();
+  async function preview(q, intent) {
+    await input.fill(q);
+    await input.press("Enter");
+    const prediction = page.locator(".prediction");
+    await prediction.waitFor({ timeout: 30000 });
+    const raw = JSON.parse(await prediction.locator("code").textContent());
+    assert.equal(raw.intent, intent, JSON.stringify(raw));
+    assert.doesNotMatch(await prediction.textContent(), /Local rule/);
+    await page.locator(".proposal").waitFor();
+  }
+  const sofaX = () =>
+    page
+      .locator("svg.plan [data-item=Sofa]")
+      .first()
+      .evaluate((el) => el.transform.baseVal[0].matrix.e);
+  const before = await sofaX();
+  await preview("Move it 30 cm left", "left");
   await button("Apply");
+  assert.equal(await sofaX(), before - 30);
+  await preview("Mueve el sofá 20 cm a la derecha", "right");
+  await button("Cancel");
+  assert.equal(await sofaX(), before - 30);
+  await preview("deixe o sofá com 1,2 m de altura", "height");
+  await button("Apply");
+  assert.equal(
+    await page.getByLabel("Height", { exact: true }).inputValue(),
+    "1.2 m",
+  );
+  assert.equal(
+    await page.getByLabel("Depth", { exact: true }).inputValue(),
+    "0.94 m",
+  );
   await title("Close");
+  const beds = page.locator("[data-item=Bed]");
+  const initialBeds = await beds.count();
+  await preview(
+    "add a 4 m by 5 m bedroom with a bed, two nightstands and a wardrobe",
+    "addRoom",
+  );
+  await button("Apply");
+  assert.equal(await beds.count(), initialBeds + 1);
+  await title("Undo");
+  assert.equal(await beds.count(), initialBeds);
+  await preview("add a floor with two bedrooms and a bathroom", "addFloor");
+  await button("Apply");
+  await page.locator(".floors").getByText("Floor 2").waitFor();
+  await title("Undo");
+  await preview("crea un piso amueblado", "addFloor");
+  await button("Apply");
+  assert.ok((await page.locator("svg.plan [data-item]").count()) >= 10);
+  await title("Undo");
   await button("3D");
   await page.locator("canvas").waitFor();
   await button("Walk");
@@ -125,7 +189,24 @@ try {
   await page.getByPlaceholder("Search furniture").fill("Sofa");
   await button("Sofa");
   await title("Rotate");
+  await title("Close");
+  const plants = page.locator("svg.plan [data-item=Plant]");
+  const office = page.getByText("Oficina", { exact: true });
+  await preview("Add an office with a plant in Spanish", "addRoom");
+  await office.waitFor();
+  assert.equal(await plants.count(), 1);
+  await button("Cancel");
+  assert.equal(await office.count(), 0);
+  assert.equal(await plants.count(), 0);
+  await preview("Add an office with a plant in Spanish", "addRoom");
+  await button("Apply");
+  assert.equal(await language.inputValue(), "en");
   await page.reload();
+  await office.waitFor();
+  assert.equal(await plants.count(), 1);
+  await language.selectOption("pt-BR");
+  await office.waitFor();
+  await language.selectOption("en");
   assert.equal(await page.locator("[data-item=Sofa]").count(), 1);
   await title("Back to projects");
   await title("Options for Untitled project");
