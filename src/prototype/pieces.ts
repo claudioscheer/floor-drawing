@@ -1,3 +1,4 @@
+import { along, stairParts, risers } from "./stairs";
 import { footprint, inside } from "./placement";
 import type {
   Box,
@@ -104,35 +105,47 @@ export function pieces(
       tops: Box[] = [base];
     for (const i of f.items) {
       if (!i.stops?.length) continue;
-      const hole = footprint(i);
-      if (!inside(r, hole)) continue;
-      if (
-        (i.kind === "Stairs" && i.stops[1] === f.id) ||
-        (story && i.kind === "Elevator" && i.stops[0] !== f.id)
-      )
-        slabs = slabs.flatMap((s) => subtract(s, hole));
-      if (
-        story &&
-        ((i.kind === "Stairs" && i.stops.length === 2 && i.stops[0] === f.id) ||
-          (i.kind === "Elevator" && i.stops.at(-1) !== f.id))
-      )
-        tops = tops.flatMap((s) => subtract(s, hole));
+      for (const hole of (i.turn ? stairParts(i).parts : [i]).map(footprint)) {
+        if (!inside(r, hole)) continue;
+        if (
+          (i.kind === "Stairs" && i.stops[1] === f.id) ||
+          (story && i.kind === "Elevator" && i.stops[0] !== f.id)
+        )
+          slabs = slabs.flatMap((s) => subtract(s, hole));
+        if (
+          story &&
+          ((i.kind === "Stairs" &&
+            i.stops.length === 2 &&
+            i.stops[0] === f.id) ||
+            (i.kind === "Elevator" && i.stops.at(-1) !== f.id))
+        )
+          tops = tops.flatMap((s) => subtract(s, hole));
+      }
     }
     function surface(s: Box) {
       part(s.x + s.w / 2, s.y + s.h / 2, -2, s.w, s.h, 4, r.finish);
-      part(s.x + s.w / 2, s.y + s.h / 2, -12, s.w, s.h, 16, "#c9c5b9");
+      // Leave a centimeter between the underside and the ceiling finish
+      // below it. Coplanar faces flicker when viewed from the room.
+      const thickness = view === "Walk" ? 15 : 16;
+      part(
+        s.x + s.w / 2,
+        s.y + s.h / 2,
+        -4 - thickness / 2,
+        s.w,
+        s.h,
+        thickness,
+        "#c9c5b9",
+      );
     }
-    // Keep the first 60 cm of the upper floor at the stair exit visible
-    // even when the rest of the slab is cut away by the follow camera.
+    // The last tread meets the upper floor at the uphill end of the final run.
     if (view === "Walk")
       for (const i of f.items) {
         if (i.kind !== "Stairs" || i.stops?.[1] !== f.id) continue;
-        const angle = (i.angle * Math.PI) / 180;
+        const { last } = stairParts(i);
         const pad = footprint({
-          ...i,
+          ...last,
           h: 60,
-          x: i.x + Math.sin(angle) * (i.h / 2 + 30),
-          y: i.y - Math.cos(angle) * (i.h / 2 + 30),
+          ...along(last, 0, -last.h / 2 - 30),
         });
         if (!inside(base, pad)) continue;
         layer = "landing";
@@ -356,12 +369,14 @@ export function pieces(
       if (!open) box(0, h / 2 - 4, high / 2, w - 64, 8, high, "#a6baba");
       else box(0, h / 2 - 4, high - 8, w - 64, 8, 16, "#495553");
     } else if (k === "Stairs") {
+      const { first: lower, last, corner } = stairParts(i);
       const landing = i.stops?.[1] === f.id;
       if ((story || separated) && landing) {
         // A contrasting nosing marks the actual exit, including on rotated flights.
         if (story) {
           layer = "landing";
-          box(0, -h / 2 - 3, 0.5, w, 6, 1, wood, 0);
+          const end = along(last, 0, -last.h / 2 - 3);
+          part(end.x, end.y, 0.5, last.w, 6, 1, wood, last.angle);
         }
         continue;
       }
@@ -378,18 +393,39 @@ export function pieces(
             )?.height ?? 270)
           : high);
       const steps = story ? Math.ceil(rise / 18) : 12;
-      for (let j = 0; j < steps; j++) {
-        const top = ((j + 1) * rise) / steps;
-        box(
-          0,
-          h / 2 - (h * (j + 0.5)) / steps,
-          landing ? -((steps - j) * rise) / steps : top / 2,
-          w,
-          h / steps,
+      const split = risers(i, steps);
+      function run(segment: typeof lower, n: number, offset: number) {
+        for (let j = 0; j < n; j++) {
+          const center = along(segment, 0, segment.h * (0.5 - (j + 0.5) / n));
+          const top = ((offset + j + 1) * rise) / steps;
+          part(
+            center.x,
+            center.y,
+            landing ? top - rise - 5 : top / 2,
+            segment.w,
+            segment.h / n,
+            landing ? 10 : top,
+            c,
+            segment.angle,
+            1,
+          );
+        }
+      }
+      run(lower, split, 0);
+      if (corner) {
+        const top = (split * rise) / steps;
+        part(
+          corner.x,
+          corner.y,
+          landing ? top - rise - 5 : top / 2,
+          corner.w,
+          corner.h,
           landing ? 10 : top,
           c,
+          corner.angle,
           1,
         );
+        run(last, steps - split, split);
       }
     } else if (k === "Sink" || k === "Bathtub" || k === "Toilet") {
       const z = k === "Sink" ? 90 : 50;

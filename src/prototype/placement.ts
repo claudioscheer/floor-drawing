@@ -1,8 +1,9 @@
+import { along, stairParts } from "./stairs";
 import type { Box, Floor, Item, Room, Point } from "@fp/types";
 import { item } from "./plan";
 
 /** Conservative bounds of a rotated item in plan centimeters. */
-export function footprint(i: Item): Box {
+export function footprint(i: Box & { angle: number }): Box {
   const a = (i.angle * Math.PI) / 180,
     c = Math.abs(Math.cos(a)),
     s = Math.abs(Math.sin(a));
@@ -28,9 +29,19 @@ export function intersects(a: Box, b: Box, gap = 0) {
     b.y < a.y + a.h + gap
   );
 }
-/** Full stair footprint including 60 cm at both ends in plan space. */
-export function flightSpace(i: Item) {
-  return footprint({ ...i, h: i.h + 120 });
+/** Occupied rectangles, including 60 cm at each open stair end. */
+export function spaces(i: Item) {
+  if (i.kind !== "Stairs") return [footprint(i)];
+  const { first, last, parts } = stairParts(i);
+  return parts.map((run) => {
+    const start = run === first ? 60 : 0,
+      end = run === last ? 60 : 0;
+    return footprint({
+      ...run,
+      ...along(run, 0, (start - end) / 2),
+      h: run.h + start + end,
+    });
+  });
 }
 /** Detect a new boundary violation when applying an assistant edit. */
 export function invalidPosition(f: Floor, old: Item, next: Item) {
@@ -45,8 +56,11 @@ export function invalidPosition(f: Floor, old: Item, next: Item) {
         (j) =>
           j.id !== old.id &&
           j.kind !== "Rug" &&
-          intersects(box, footprint(j)) &&
-          !intersects(footprint(old), footprint(j)),
+          spaces(j).some(
+            (b) =>
+              spaces(next).some((a) => intersects(a, b)) &&
+              !spaces(old).some((a) => intersects(a, b)),
+          ),
       ))
   );
 }
@@ -62,9 +76,7 @@ function doorSpaces(f: Floor) {
 }
 /** Pack furniture into an isolated preview. Discard the preview if any piece fails. */
 export function furnish(f: Floor, r: Room, names: string[], clearance = 12) {
-  const blocked = f.items.map((i) =>
-    i.kind === "Stairs" ? flightSpace(i) : footprint(i),
-  );
+  const blocked = f.items.flatMap(spaces);
   const doors = doorSpaces(f);
   const pieces = names
     .map((k) => item(k, 0, 0))

@@ -30,6 +30,7 @@ export const catalog: Record<string, [number, number, string]> = {
   "TV unit": [165, 43, "#745641"],
   Desk: [145, 64, "#b99068"],
   Stairs: [112, 300, "#ceab86"],
+  "L-shaped stairs": [300, 300, "#ceab86"],
   Elevator: [160, 160, "#7b9492"],
 };
 /** Create a catalog item centered at x,y in cm. */
@@ -41,7 +42,10 @@ export function item(
   tint?: string,
 ): Item {
   const [w, h, color] = catalog[kind];
-  return { id: uid(), kind, x, y, w, h, color: tint ?? color, angle };
+  const i = { id: uid(), kind, x, y, w, h, color: tint ?? color, angle };
+  return kind === "L-shaped stairs"
+    ? { ...i, kind: "Stairs", turn: "right" }
+    : i;
 }
 /** Create a story. */
 export function empty(name = "Ground floor"): Floor {

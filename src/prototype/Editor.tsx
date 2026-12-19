@@ -129,6 +129,8 @@ export function Editor({ p }: { p: Project }) {
     C(frame(next));
   }
   function clearanceMessage(next: Floor) {
+    if (next.items.some((i) => i.turn && (i.w < 200 || i.h < 200)))
+      return "L-shaped stairs need at least 2 m in each direction.";
     return next.items.some((i) => i.kind === "Stairs")
       ? "Keep stairs clear of doors and furniture. Leave 30 cm on each side and 60 cm at both ends."
       : "No clear space across these floors.";
@@ -182,7 +184,7 @@ export function Editor({ p }: { p: Project }) {
   const title = room
     ? t("Room")
     : obj
-      ? t(obj.kind)
+      ? t(obj.turn ? "L-shaped stairs" : obj.kind)
       : hole
         ? t(hole.kind === "door" ? "Door" : "Window")
         : "";
@@ -892,6 +894,54 @@ export function Editor({ p }: { p: Project }) {
                 </div>
                 {(!obj || !connector(obj)) &&
                   measure("height", heightOf(selected))}
+                {obj?.turn && (
+                  <div
+                    className="turnChoice"
+                    role="group"
+                    aria-label={t("Turn on ascent")}
+                  >
+                    <strong>{t("Turn on ascent")}</strong>
+                    {(["left", "right"] as const).map((turn) => (
+                      <button
+                        key={turn}
+                        aria-pressed={obj.turn === turn}
+                        onClick={() => {
+                          if (turn === obj.turn) return;
+                          const changed = { ...obj, turn };
+                          const candidate = {
+                            ...f,
+                            items: f.items.map((i) =>
+                              i === obj ? changed : i,
+                            ),
+                          };
+                          if (linkedFloors(p.floors, candidate)) {
+                            edit(candidate);
+                            return;
+                          }
+                          const next = connect(
+                            p.floors,
+                            f,
+                            obj.kind,
+                            obj,
+                            undefined,
+                            obj.stops,
+                            changed,
+                          );
+                          if (next)
+                            accept(
+                              { next, error: "", strips: [], affected: [] },
+                              t("Move stairs") +
+                                " · " +
+                                t(turn === "left" ? "Left" : "Right"),
+                            );
+                          else N("No clear space across these floors.");
+                        }}
+                      >
+                        {t(turn === "left" ? "Left" : "Right")}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {obj && connector(obj) && (
                   <div className="stops">
                     <strong>

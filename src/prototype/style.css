@@ -1641,3 +1641,21 @@ dialog input,
     display: none;
   }
 }
+.turnChoice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  font-size: 13px;
+}
+.turnChoice strong {
+  grid-column: 1/-1;
+}
+.turnChoice button {
+  border: 1px solid var(--line);
+  height: 40px;
+}
+.turnChoice button[aria-pressed="true"] {
+  color: var(--green);
+  background: var(--soft);
+  border-color: var(--green);
+}

@@ -20,6 +20,8 @@ export type Item = Box & {
   kind: string;
   /** Ordered floor IDs served by a staircase or elevator. Mirrors share one item ID. */
   stops?: string[];
+  /** Direction of the quarter turn on ascent. Omitted for straight stairs. */
+  turn?: "left" | "right";
   height?: number;
   angle: number;
   color: string;
@@ -66,7 +68,7 @@ export type Piece = Point & {
   /** Shared elevator ID for the moving platform. */
   liftId?: string;
   glass?: boolean;
-  /** Structural layer for camera cutaways and wall transparency. */
+  /** Structural layer for rendering and wall transparency. */
   layer?:
     "wall" | "frame" | "slab" | "ceiling" | "shaft" | "flight" | "landing";
 };
@@ -91,19 +93,11 @@ export type Locale = "en" | "pt-BR" | "es";
 /** Browser inference message returned to the editor. */
 export type ModelResult = { raw: string; ms: number };
 
-/** Walk camera orbit in plan cm and radians. Zero distance places the eye at the target.
- * Cut distances run forward from the target to the wall and upper slab sections. */
+/** Walk camera orbit in plan cm and radians. Zero distance selects first person. */
 export type WalkCamera = Point & {
   height: number;
   yaw: number;
   pitch: number;
   angle: number;
   distance: number;
-  cut?: {
-    floor: Floor;
-    elevation: number;
-    front: number;
-    deck: number;
-    slab?: number;
-  };
 };

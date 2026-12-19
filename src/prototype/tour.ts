@@ -1,7 +1,7 @@
 import type { Floor, Item, Story, WalkCamera } from "@fp/types";
 import { walkingSpace, passage, rideView, elevatorAt } from "./building";
 import type { renderBuilding } from "./renderer";
-import { easeCamera } from "./walkCamera";
+import { easeCamera, cameraSpace } from "./walkCamera";
 import { walkView } from "./walk";
 
 /** Keep one continuous camera and floor stack while walking or riding. */
@@ -20,8 +20,8 @@ export function tour(
   let canMove: ReturnType<typeof walkingSpace> | undefined;
   let yaw = 0,
     pitch = -0.25,
-    tilt = 1.04,
-    zoom = 570,
+    tilt = 0.31,
+    zoom = 200,
     phase = 0;
   let thirdPerson = true,
     exterior = false;
@@ -29,7 +29,7 @@ export function tour(
     Math.max(min, Math.min(max, n));
   canvas.tabIndex = -1;
   const floors = levels.map((l) => l.floor);
-  const descending = levels.slice().reverse();
+  const constrain = cameraSpace(levels);
   let cabin: ReturnType<typeof elevatorAt>;
   function prompt(next?: ReturnType<typeof elevatorAt>) {
     if (next?.lift === cabin?.lift) return;
@@ -38,10 +38,24 @@ export function tour(
   }
 
   let displayed: WalkCamera | undefined;
-  let held = false;
-  let returning: { from: WalkCamera; start: number } | undefined;
-  function show(view: WalkCamera) {
-    displayed = view;
+  let lastFrame = 0,
+    back = Infinity;
+  function show(request: WalkCamera) {
+    const now = performance.now();
+    displayed = request;
+    // Pull forward immediately at an obstruction. Ease the arm back out.
+    const limit = back + Math.max(0, now - lastFrame) * 0.42;
+    const view = constrain(request, limit);
+    lastFrame = now;
+    back = view.distance ? view.distance * Math.cos(view.angle) : Infinity;
+    if (
+      !walking &&
+      !animation &&
+      !keys.size &&
+      Math.abs(back - limit) < 0.01 &&
+      limit < request.distance * Math.cos(request.angle)
+    )
+      walking = requestAnimationFrame(move);
     render.follow(view);
     const radius = view.distance * Math.cos(view.angle);
     camera.position.set(
@@ -53,7 +67,6 @@ export function tour(
     draw();
   }
   function chase(
-    story: Story,
     x: number,
     y: number,
     height: number,
@@ -61,7 +74,6 @@ export function tour(
     distance: number,
     facing: number,
     outside = false,
-    flight?: Item & { base: number; rise: number },
   ): WalkCamera {
     const hero = render.figure;
     if (hero) {
@@ -70,83 +82,46 @@ export function tour(
       hero.root.rotation.y = facing;
       hero.pose(phase, distance > 0);
     }
-    const { floor, elevation } = story;
-    if (flight) {
-      const span = Math.hypot(flight.h + 60, flight.rise + 178);
-      return {
-        x: flight.x,
-        y: flight.y,
-        height: flight.base + flight.rise / 2 + 86,
-        yaw: heading,
-        angle: 0.94,
-        pitch: -0.94,
-        distance: Math.max(zoom, span * 0.95, flight.w / camera.aspect),
-        cut: {
-          floor,
-          elevation,
-          front: -flight.h / 2 - 18,
-          deck: flight.h / 2,
-        },
-      };
-    }
-    const angle = outside ? clamp(0.3 - pitch, 0.07, 1.35) : tilt;
+    const angle = outside ? clamp(0.24 - pitch, 0.05, 1.1) : tilt;
     return {
       x,
       y,
-      height: height + 78,
+      height: height + 143,
       yaw: heading,
       angle,
-      pitch: -angle + (outside ? 0.27 : 0.115),
-      distance: zoom,
-      cut: outside
-        ? undefined
-        : {
-            floor,
-            elevation,
-            front: -18,
-            deck: 206 - (224 * (height - elevation)) / story.rise,
-          },
+      pitch: -angle + (outside ? 0.24 : -0.04),
+      distance: outside ? zoom * 1.8 : zoom,
     };
   }
-
   function paint(dx = 0, dy = 0) {
     if (!current || animation) return;
     prompt(exterior ? undefined : elevatorAt(current.floor, position, floors));
     const distance = Math.hypot(dx, dy);
-    const view = thirdPerson
-      ? chase(
-          current,
-          position.x,
-          position.y,
-          current.elevation,
-          yaw,
-          distance,
-          distance ? Math.atan2(-dx, -dy) : yaw,
-          exterior,
-        )
-      : {
-          ...position,
-          height: current.elevation + 157,
-          yaw,
-          pitch,
-          distance: 0,
-          angle: 0,
-        };
-    const now = performance.now();
-    if (held && displayed && thirdPerson)
-      returning = { from: displayed, start: now };
-    held = false;
-    if (returning) {
-      const t = (now - returning.start) / 520;
-      show(easeCamera(returning.from, view, t));
-      if (t >= 1) returning = undefined;
-      else if (!walking && !keys.size) walking = requestAnimationFrame(move);
-    } else show(view);
+    show(
+      thirdPerson
+        ? chase(
+            position.x,
+            position.y,
+            current.elevation,
+            yaw,
+            distance,
+            distance ? Math.atan2(-dx, -dy) : yaw,
+            exterior,
+          )
+        : {
+            ...position,
+            height: current.elevation + 157,
+            yaw,
+            pitch,
+            distance: 0,
+            angle: 0,
+          },
+    );
   }
   function wheel(e: WheelEvent) {
     if (!thirdPerson || animation) return;
     e.preventDefault();
-    zoom = clamp(zoom * Math.exp(e.deltaY * 0.0012), 285, 800);
+    zoom = clamp(zoom * Math.exp(e.deltaY * 0.0012), 85, 340);
     paint();
   }
 
@@ -155,14 +130,9 @@ export function tour(
     cancelAnimationFrame(walking);
     walking = 0;
   }
-  function enter(
-    story: Story,
-    view = walkView(story.floor),
-    holdStairs = false,
-  ) {
+  function enter(story: Story, view = walkView(story.floor)) {
     current = story;
-    returning = undefined;
-    held = holdStairs && thirdPerson;
+
     canMove = walkingSpace(story.floor, story.elevation > 0);
     exterior = false;
     setOutside(false);
@@ -171,12 +141,7 @@ export function tour(
     yaw = view.yaw;
     pitch = -0.25;
     platform(story.elevation);
-    if (holdStairs && thirdPerson && render.figure) {
-      // Keep both ends in view while stationary. The next movement or
-      // camera input resumes ordinary follow mode from this exact point.
-      render.figure.pose(phase, false);
-      draw();
-    } else paint();
+    paint();
   }
   function ride(i: Item, destination: Floor) {
     const target = levels.find((l) => l.floor === destination);
@@ -199,25 +164,8 @@ export function tour(
     stop();
     prompt();
     const stairs = i.kind === "Stairs";
-    // Reversing on the same flight already has both landings in frame.
-    const framed = held && displayed?.x === i.x && displayed.y === i.y;
-    const source = stairs && !framed ? displayed : undefined;
-    held = false;
-    returning = undefined;
-    const approach = source
-      ? clamp(
-          430 +
-            Math.hypot(source.x - i.x, source.y - i.y) * 0.4 +
-            120 *
-              Math.abs(Math.sin((source.yaw + (i.angle * Math.PI) / 180) / 2)),
-          460,
-          900,
-        )
-      : 0;
-    const lower = target.elevation < from ? target : current;
-    const flight = stairs
-      ? { ...i, base: lower.elevation, rise: Math.abs(target.elevation - from) }
-      : undefined;
+    const source = stairs ? displayed : undefined;
+    const approach = source ? 580 : 0;
     const arrival = inCar
       ? { x: i.x, y: i.y, yaw: Math.PI - (i.angle * Math.PI) / 180 }
       : walkView(target.floor, i, target.elevation > from);
@@ -241,42 +189,45 @@ export function tour(
       }
       const height = view.height - 157;
       if (!stairs) platform(height, i.id);
-      let frame: WalkCamera;
-      if (thirdPerson) {
-        const story = flight
-          ? lower
-          : (descending.find((l) => l.elevation <= height) ?? levels[0]);
-        const heading = flight
-          ? (-flight.angle * Math.PI) / 180
-          : view.yaw - Math.PI;
-        frame = chase(
-          story,
-          view.x,
-          view.y,
-          height,
-          heading,
-          stairs ? (progress - previousT) * i.h : 0,
-          view.yaw,
-          false,
-          flight,
+      const heading = view.yaw;
+      let frame: WalkCamera = thirdPerson
+        ? chase(
+            view.x,
+            view.y,
+            height,
+            heading,
+            stairs
+              ? (progress - previousT) * (i.turn ? i.h + i.w - 100 : i.h)
+              : 0,
+            heading,
+          )
+        : { ...view, distance: 0, angle: 0 };
+      previousT = progress;
+      if (stairs) {
+        frame = easeCamera(
+          frame,
+          {
+            ...frame,
+            yaw: arrival.yaw,
+            pitch: thirdPerson ? -tilt - 0.04 : -0.25,
+          },
+          (t - 0.64) / 0.36,
         );
-        previousT = progress;
-      } else {
-        frame = { ...view, distance: 0, angle: 0 };
-        if (stairs) {
-          // Settle the eye before handing control back at the landing.
-          frame = easeCamera(
-            frame,
-            { ...frame, yaw: arrival.yaw, pitch: -0.25 },
-            (t - 0.55) / 0.45,
-          );
-        }
       }
-      show(source ? easeCamera(source, frame, elapsed / approach) : frame);
+      if (source) {
+        // Blend the viewing direction, but never fly through intervening rooms
+        // when a destination button places the walker on a remote staircase.
+        frame = easeCamera(
+          { ...source, x: frame.x, y: frame.y, height: frame.height },
+          frame,
+          elapsed / approach,
+        );
+      }
+      show(frame);
       if (t < 1) animation = requestAnimationFrame(animate);
       else {
         animation = 0;
-        enter(target, arrival, stairs);
+        enter(target, arrival);
         travel?.(target.floor);
       }
     }
@@ -353,7 +304,7 @@ export function tour(
     if (!keys.size) {
       canvas.focus({ preventScroll: true });
       // A camera-only frame may already be pending when walking resumes.
-      if (returning && walking) {
+      if (walking) {
         cancelAnimationFrame(walking);
         walking = 0;
       }
@@ -416,7 +367,7 @@ export function tour(
     if (!animation && canvas.hasPointerCapture(e.pointerId)) {
       yaw -= e.movementX * 0.009;
       if (thirdPerson && !exterior)
-        tilt = clamp(tilt + e.movementY * 0.006, 0.54, 1.43);
+        tilt = clamp(tilt + e.movementY * 0.006, -0.28, 1.1);
       else pitch = clamp(pitch - e.movementY * 0.008, -1.4, 1.4);
       paint();
     }
@@ -433,16 +384,12 @@ export function tour(
     follow(value: boolean) {
       if (thirdPerson === value) return;
       thirdPerson = value;
-      held = false;
-      returning = undefined;
       paint();
     },
     changeSide(outside: boolean) {
       if (animation) return;
       stop();
       if (outside) {
-        held = false;
-        returning = undefined;
         current = levels[0];
         render.follow(undefined);
         platform(0);

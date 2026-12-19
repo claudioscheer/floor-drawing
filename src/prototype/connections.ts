@@ -1,6 +1,7 @@
+import { stairParts } from "./stairs";
 import type { Floor, Item, Room, Point, Opening } from "@fp/types";
 import { item } from "./plan";
-import { flightSpace, footprint, inside, intersects } from "./placement";
+import { spaces, footprint, inside, intersects } from "./placement";
 
 /** True for shared vertical circulation elements, including legacy stairs. */
 export function connector(i: Item) {
@@ -26,30 +27,25 @@ function doorway(o: Opening) {
 
 function conflicts(f: Floor, i: Item) {
   const stairs = i.kind === "Stairs";
-  const body = footprint(i);
-  const space = stairs ? flightSpace(i) : body;
-  const needs = stairs ? footprint({ ...i, w: i.w + 60 }) : body;
+  const space = spaces(i);
   const issues: string[] = [];
-  if (
-    f.rooms.length &&
-    !f.rooms.some((r) => inside(r, needs) && inside(r, space))
-  )
-    issues.push("wall");
+  if (i.turn && (i.w < 200 || i.h < 200 || i.angle % 90 !== 0))
+    issues.push("turn");
+  if (f.rooms.length) {
+    const needs = stairs
+      ? stairParts(i).parts.map((run) => footprint({ ...run, w: run.w + 60 }))
+      : [];
+    if (!f.rooms.some((r) => [...needs, ...space].every((b) => inside(r, b))))
+      issues.push("wall");
+  }
   for (const other of f.items) {
     if (other.id === i.id || other.kind === "Rug") continue;
-    if (
-      intersects(
-        space,
-        other.kind === "Stairs" ? flightSpace(other) : footprint(other),
-        5,
-      )
-    )
+    if (spaces(other).some((a) => space.some((b) => intersects(a, b, 5))))
       issues.push("item:" + other.id);
   }
-  for (const o of f.openings) {
-    if (o.kind === "door" && intersects(space, doorway(o), 4))
+  for (const o of f.openings)
+    if (o.kind === "door" && space.some((b) => intersects(b, doorway(o), 4)))
       issues.push("door:" + o.id);
-  }
   return issues;
 }
 function canPlace(f: Floor, i: Item) {
@@ -74,6 +70,7 @@ export function blocksStairs(before: Floor, after: Floor) {
       !old ||
       old.x !== i.x ||
       old.y !== i.y ||
+      old.turn !== i.turn ||
       old.angle !== i.angle ||
       old.w !== i.w ||
       old.h !== i.h
@@ -104,19 +101,20 @@ export function connect(
   requested?: string[],
   existing?: Item,
 ) {
+  const base = existing ?? item(kind, 0, 0);
   const index = floors.indexOf(f);
   const pair =
     index === floors.length - 1
       ? floors.slice(-2)
       : floors.slice(index, index + 2);
   const stops =
-    requested ?? (kind === "Stairs" ? pair : floors).map((g) => g.id);
-  const i = { ...(existing ?? item(kind, 0, 0)), stops };
+    requested ?? (base.kind === "Stairs" ? pair : floors).map((g) => g.id);
+  const i = { ...base, stops };
   const levels = span(floors, i);
   if (
     !levels.includes(f) ||
     stops.some((id) => !levels.some((g) => g.id === id)) ||
-    (kind === "Stairs" && levels.length > 2)
+    (i.kind === "Stairs" && levels.length > 2)
   )
     return;
   const rooms = selected
@@ -126,24 +124,34 @@ export function connect(
       : (levels.find((g) => g.rooms.length)?.rooms ?? [
           { x: center.x - 225, y: center.y - 225, w: 450, h: 450 },
         ]);
-  for (const r of rooms)
-    for (const angle of [0, 90]) {
-      i.angle = angle;
-      const { w, h } = footprint(i);
-      for (let y = r.y + h / 2 + 10; y <= r.y + r.h - h / 2 - 9; y += 10) {
-        for (let x = r.x + w / 2 + 10; x <= r.x + r.w - w / 2 - 9; x += 10) {
-          i.x = Math.round(x);
-          i.y = Math.round(y);
-          if (levels.every((level) => canPlace(level, i)))
-            return {
-              ...f,
-              items: existing
-                ? f.items.map((b) => (b.id === existing.id ? i : b))
-                : [...f.items, i],
-            };
+  // Prefer enough room to mirror or rotate the turn in place.
+  for (const margin of i.turn ? [60, 10] : [10])
+    for (const r of rooms)
+      for (const angle of i.turn ? [0, 90, 180, 270] : [0, 90]) {
+        i.angle = angle;
+        const { w, h } = footprint(i);
+        for (
+          let y = r.y + h / 2 + margin;
+          y <= r.y + r.h - h / 2 - margin + 0.001;
+          y += 10
+        ) {
+          for (
+            let x = r.x + w / 2 + margin;
+            x <= r.x + r.w - w / 2 - margin + 0.001;
+            x += 10
+          ) {
+            i.x = Math.round(x);
+            i.y = Math.round(y);
+            if (levels.every((level) => canPlace(level, i)))
+              return {
+                ...f,
+                items: existing
+                  ? f.items.map((b) => (b.id === existing.id ? i : b))
+                  : [...f.items, i],
+              };
+          }
         }
       }
-    }
   return undefined;
 }
 
@@ -197,12 +205,14 @@ export function linkedFloors(floors: Floor[], next: Floor, add = false) {
 /** Parse one connection, optionally with explicit, zero-based floor numbers. */
 export function connectionRequest(q: string, floors: Floor[]) {
   const match = q.match(
-    /^(?:(?:can you|could you|please|por favor|pode|puedes)[ ,]+)?(?:add|install|build|create|put|place|adicione|adicionar|crie|coloque|monte|ponha|agrega|anade|crea|pon|coloca|instale)\s+(?:(?:a|an|the|um|uma|un|una|straight|new) )?(stairs|staircase|stairway|elevator|lift|escadas?|escaleras?|elevador|ascensor)(.*)$/,
+    /^(?:(?:can you|could you|please|por favor|pode|puedes)[ ,]+)?(?:add|install|build|create|put|place|adicione|adicionar|crie|coloque|monte|ponha|agrega|anade|crea|pon|coloca|instale)\s+(?:(?:a|an|the|um|uma|un|una|straight|new) )?(l[ -]shaped stair(?:case|s)?|escadas? em l|escaleras? en l|stairs|staircase|stairway|elevator|lift|escadas?|escaleras?|elevador|ascensor)(.*)$/,
   );
   if (!match) return;
   const kind = /^(elevator|lift|elevador|ascensor)$/.test(match[1])
     ? "Elevator"
-    : "Stairs";
+    : /^l[ -]| l$/.test(match[1])
+      ? "L-shaped stairs"
+      : "Stairs";
   const tail = match[2].trim().replace(/[!?.]+$/, "");
   if (
     !tail ||

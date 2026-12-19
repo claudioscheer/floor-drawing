@@ -1,10 +1,9 @@
 import { expect, test } from "vitest";
 import type { WalkCamera } from "@fp/types";
-import { easeCamera } from "@fp/prototype/walkCamera";
-import { empty } from "@fp/prototype/plan";
+import { easeCamera, cameraSpace } from "@fp/prototype/walkCamera";
+import { empty, item } from "@fp/prototype/plan";
+import { building } from "@fp/prototype/building";
 
-const lower = empty();
-const upper = empty("Upper");
 const stairs: WalkCamera = {
   x: 315,
   y: 225,
@@ -13,7 +12,6 @@ const stairs: WalkCamera = {
   angle: 0.94,
   pitch: -0.94,
   distance: 650,
-  cut: { floor: lower, elevation: 0, front: -168, deck: 150 },
 };
 const follow: WalkCamera = {
   x: 315,
@@ -23,7 +21,6 @@ const follow: WalkCamera = {
   angle: 1,
   pitch: -0.9,
   distance: 500,
-  cut: { floor: upper, elevation: 290, front: -18, deck: 206 },
 };
 
 test("stair framing eases in and out over the shorter turn, in either direction", () => {
@@ -39,15 +36,11 @@ test("stair framing eases in and out over the shorter turn, in either direction"
     expect(Math.abs(mid.yaw)).toBeCloseTo(Math.PI);
     expect(mid.y).toBe(315);
     expect(mid.distance).toBe(575);
-    expect(mid.cut?.floor).toBe(lower);
-    expect(mid.cut?.deck).toBe(66);
-    expect(mid.cut?.slab).toBe(-175);
   }
 });
-test("a quick reversal continues from the displayed cut rather than resetting the floor", () => {
+test("a quick reversal continues from the displayed camera position", () => {
   const partial = easeCamera(stairs, follow, 0.56);
   const next = easeCamera(partial, stairs, 0.001);
-  expect(next.cut?.slab).toBeCloseTo(partial.cut?.slab ?? 0, 2);
   expect(next.height).toBeCloseTo(partial.height, 2);
   expect(next.pitch).toBeCloseTo(partial.pitch, 2);
   expect(next.yaw).toBeCloseTo(partial.yaw, 2);
@@ -68,5 +61,60 @@ test("first-person transitions keep the eye on the travel path without an orbit"
     0.5,
   );
   expect(mid).toMatchObject({ x: 30, y: 330, height: 302, distance: 0 });
-  expect(mid.cut).toBeUndefined();
+});
+
+test("the shoulder camera pulls in before a wall and rises in tight spaces", () => {
+  const f = empty();
+  f.rooms.push({
+    id: "room",
+    name: "Room",
+    x: 0,
+    y: 0,
+    w: 450,
+    h: 450,
+    finish: "#abcdef",
+  });
+  const fit = cameraSpace(building([f], "Walk"));
+  const v = {
+    x: 225,
+    y: 200,
+    height: 143,
+    yaw: 0,
+    pitch: -0.22,
+    distance: 200,
+    angle: 0.31,
+  };
+  expect(fit(v).distance).toBeCloseTo(200);
+  for (const y of [300, 380, 420]) {
+    const actual = fit({ ...v, y });
+    expect(y + actual.distance * Math.cos(actual.angle)).toBeLessThanOrEqual(
+      438.001,
+    );
+    expect(
+      actual.height + actual.distance * Math.sin(actual.angle),
+    ).toBeLessThan(270);
+    expect(actual.distance).toBeGreaterThan(70);
+  }
+  f.items = [item("Wardrobe", 225, 300, 45)];
+  expect(cameraSpace(building([f], "Walk"))(v).distance).toBeLessThan(200);
+});
+test("the finished ceiling and floor above have separate undersides", () => {
+  const levels = building(
+    [empty(), empty()].map((f) => ({
+      ...f,
+      rooms: [
+        { id: f.id, x: 0, y: 0, w: 450, h: 450, finish: "#ddd", name: "Room" },
+      ],
+    })),
+    "Walk",
+  );
+  const ceiling = levels[0].parts.find((p) => p.layer === "ceiling");
+  if (!ceiling) throw Error("Missing ceiling");
+  const underside = ceiling.z - ceiling.d / 2;
+  expect(underside).toBe(270);
+  for (const slab of levels[1].parts.filter((p) => p.layer === "slab")) {
+    expect(levels[1].elevation + slab.z - slab.d / 2).toBeGreaterThan(
+      underside,
+    );
+  }
 });

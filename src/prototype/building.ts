@@ -1,3 +1,4 @@
+import { along, stairParts, stairTravel } from "./stairs";
 import type { Floor, Story, Item, Point, BuildingView } from "@fp/types";
 import { bounds, walls } from "./plan";
 import { pieces } from "./pieces";
@@ -32,7 +33,7 @@ export function building(floors: Floor[], view: BuildingView) {
 }
 
 /** Convert world coordinates to plan cm relative to a connector's center. */
-function local(i: Item, p: Point) {
+function local(i: Pick<Item, "x" | "y" | "angle">, p: Point) {
   const a = (i.angle * Math.PI) / 180,
     dx = p.x - i.x,
     dy = p.y - i.y;
@@ -48,13 +49,15 @@ function local(i: Item, p: Point) {
 export function passage(f: Floor, from: Point, to: Point) {
   for (const i of f.items) {
     if (!i.stops || i.stops.length < 2) continue;
-    const next = local(i, to),
-      prev = local(i, from);
+    const up = i.stops[0] === f.id;
+    const runs = i.turn ? stairParts(i) : undefined;
+    const entry = runs ? (up ? runs.first : runs.last) : i;
+    const next = local(entry, to),
+      prev = local(entry, from);
     const contains = (p: Point) =>
-      Math.abs(p.x) < i.w / 2 && Math.abs(p.y) < i.h / 2;
+      Math.abs(p.x) < entry.w / 2 && Math.abs(p.y) < entry.h / 2;
     if (!contains(next) && !contains(prev)) continue;
     if (i.kind === "Stairs") {
-      const up = i.stops[0] === f.id;
       // A cramped legacy landing can leave the walker on the end tread.
       // Allow stepping away, and trigger the return only on inward movement.
       if (
@@ -62,7 +65,7 @@ export function passage(f: Floor, from: Point, to: Point) {
         (!contains(next) || (up ? prev.y - next.y : next.y - prev.y) <= 0.001)
       )
         continue;
-      if ((up ? next.y : -next.y) > i.h * 0.17)
+      if ((up ? next.y : -next.y) > entry.h * 0.17)
         return { stairs: i, to: up ? i.stops[1] : i.stops[0] };
       return { blocked: true };
     }
@@ -106,16 +109,13 @@ export function elevatorAt(f: Floor, p: Point, floors: Floor[]) {
 
 /** Eye position in cm along the actual flight or shaft between two stops. */
 export function rideView(i: Item, from: number, to: number, t: number) {
-  const a = (i.angle * Math.PI) / 180,
-    up = to > from,
-    stairs = i.kind === "Stairs";
-  const offset = stairs ? (up ? 1 : -1) * (0.5 - t) * i.h : 0;
+  if (i.kind === "Stairs") return stairTravel(i, from, to, t);
   return {
-    x: i.x - offset * Math.sin(a),
-    y: i.y + offset * Math.cos(a),
+    x: i.x,
+    y: i.y,
     height: 157 + from + (to - from) * t,
-    yaw: -a + (stairs && up ? 0 : Math.PI),
-    pitch: stairs ? (up ? -0.12 : -0.72) : -0.21,
+    yaw: Math.PI - (i.angle * Math.PI) / 180,
+    pitch: -0.21,
   };
 }
 
@@ -220,7 +220,16 @@ export function walkingSpace(f: Floor, aboveGround: boolean) {
     ) {
       // Leave the entry end open so a stride onto the tread starts travel.
       const sign = i.stops[0] === f.id ? 1 : -1;
-      part(0, -sign * i.h * 0.16, i.w, i.h * 0.68);
+      const { first, last, parts } = stairParts(i);
+      for (const run of parts) {
+        if (run === (sign === 1 ? first : last)) {
+          const center = along(run, 0, -sign * run.h * 0.16);
+          block(center.x, center.y, run.w, run.h * 0.68, run.angle);
+        } else block(run.x, run.y, run.w, run.h, run.angle);
+      }
+    } else if (i.turn) {
+      for (const run of stairParts(i).parts)
+        block(run.x, run.y, run.w, run.h, run.angle);
     } else part(0, 0, i.w, i.h);
   }
   return (from: Point, to: Point) =>

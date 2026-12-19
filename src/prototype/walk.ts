@@ -13,7 +13,7 @@ export function walkView(floor: Floor, entry?: Item, up = true) {
     const clear = walkingSpace(floor, true);
     // Older plans can have less than 30 cm between the stair and a wall.
     // Keep movement aligned with the view from the foot of the stairs.
-    const yaw = -(entry.angle * Math.PI) / 180;
+    const yaw = up ? end.yaw : end.yaw - Math.PI;
     for (let distance = 30; distance >= 0; distance--) {
       const exit = { x: end.x + dx * distance, y: end.y + dy * distance, yaw };
       if (clear(exit, exit) && clear(end, exit)) return exit;
@@ -113,7 +113,9 @@ function roomView(
         dy = -Math.cos(yaw);
       const clear = rays[k] + 0.6 * (rays[(k + 1) % 16] + rays[(k + 15) % 16]);
       const aim = Math.hypot(x + dx * 160 - center.x, y + dy * 160 - center.y);
-      const score = clear - distance * 0.35 - aim * 0.45;
+      // Reserve a clear sightline behind the initial walker as well.
+      const rear = entry ? 0 : Math.min(160, rays[(k + 8) % 16]);
+      const score = clear + rear * 0.85 - distance * 0.35 - aim * 0.45;
       if (score > best) {
         best = score;
         view = { x, y, yaw };

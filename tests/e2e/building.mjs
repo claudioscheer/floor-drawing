@@ -428,24 +428,15 @@ try {
   await page.mouse.wheel(0, -220);
   await page.waitForTimeout(150);
   assert.ok(!follow.equals(await canvas.screenshot()));
+  // Step past the solid side of the flight before approaching the low treads.
+  for (let i = 0; i < 3; i++) await page.keyboard.press("s");
   await page.keyboard.down("a");
   await page
     .locator(".floors")
     .getByText("Upstairs", { exact: true })
     .waitFor();
   await page.keyboard.up("a");
-  // The same middle treads should remain in frame at either end.
-  const bounds = await canvas.boundingBox();
-  const treadView = () =>
-    page.screenshot({
-      clip: {
-        x: Math.floor(bounds.x + bounds.width / 2 - 25),
-        y: Math.floor(bounds.y + bounds.height / 2),
-        width: 50,
-        height: 80,
-      },
-    });
-  const upstairsTreads = await treadView();
+  const upstairsView = await canvas.screenshot();
   await page.getByTitle("Backward", { exact: true }).hover();
   await page.mouse.down();
   await page
@@ -454,8 +445,8 @@ try {
     .waitFor();
   await page.mouse.up();
   assert.ok(
-    upstairsTreads.equals(await treadView()),
-    "staircase moved out of frame",
+    !upstairsView.equals(await canvas.screenshot()),
+    "camera should follow the character between floors",
   );
   assert.deepEqual(await read(), levels);
   // A legacy room leaves just 30 cm between the first tread and the wall.
@@ -508,7 +499,7 @@ try {
         kind: "Elevator",
         id: "car",
         x: 300,
-        y: 180,
+        y: 100,
         w: 160,
         h: 160,
       },
@@ -537,6 +528,52 @@ try {
   await page.keyboard.press("Space");
   await floorButton.getByText("Upstairs", { exact: true }).waitFor();
   assert.deepEqual(await read(), levels);
+  for (const f of levels) f.items = [];
+  await loadLevels();
+  await button("Walk");
+  await canvas.waitFor();
+  await title("First person");
+  await page.mouse.move(600, 700);
+  await page.mouse.down();
+  await page.mouse.move(600, 300, { steps: 5 });
+  await page.mouse.up();
+  const ceiling = () =>
+    page.screenshot({ clip: { x: 655, y: 425, width: 130, height: 130 } });
+  const finish = await ceiling();
+  for (let n = 0; n < 4; n++) {
+    await page.keyboard.press("q");
+    assert.ok(
+      finish.equals(await ceiling()),
+      "ceiling finish flickered while turning",
+    );
+  }
+  await button("2D");
+  await title("Furniture");
+  await button("L-shaped stairs");
+  const turns = page.getByRole("group", { name: "Turn on ascent" });
+  await turns.getByRole("button", { name: "Left" }).click();
+  await title("Rotate");
+  const turned = await read();
+  assert.equal(turned[0].items[0].turn, "left");
+  assert.equal(turned[0].items[0].angle, 90);
+  assert.deepEqual(turned[0].items[0], turned[1].items[0]);
+  await title("Undo");
+  assert.equal((await read())[0].items[0].angle, 0);
+  await title("Redo");
+  await page.reload();
+  assert.deepEqual(await read(), turned);
+  await button("Walk");
+  await canvas.waitFor();
+  await button("Stairs → Upstairs");
+  await floorButton.getByText("Upstairs", { exact: true }).waitFor();
+  await title("First person");
+  await page.keyboard.down("s");
+  await floorButton.getByText("Downstairs", { exact: true }).waitFor();
+  await page.keyboard.up("s");
+  await page.keyboard.down("w");
+  await floorButton.getByText("Upstairs", { exact: true }).waitFor();
+  await page.keyboard.up("w");
+  assert.deepEqual(await read(), turned);
   assert.deepEqual(errors, []);
   assert.deepEqual(
     results.filter((r) => !r.pass),

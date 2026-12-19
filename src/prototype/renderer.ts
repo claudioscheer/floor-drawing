@@ -3,7 +3,6 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { BuildingView, Floor, Piece, WalkCamera } from "@fp/types";
-import { section } from "./section";
 import { walker } from "./walker";
 
 import { building } from "./building";
@@ -42,7 +41,6 @@ export function renderBuilding(
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(walk ? 68 : 33, 1, 1, 30000);
   scene.background = new T.Color(walk ? "#dbeced" : "#eeeae2");
-  renderer.localClippingEnabled = walk;
   const enclosed = new T.Group();
   scene.add(enclosed);
   const figure = walk ? walker() : undefined;
@@ -70,53 +68,25 @@ export function renderBuilding(
     enclosed.add(mesh);
     return mesh;
   }
-  // Only the foreground is cut away. Both floors use the same geometry
-  // and world coordinates in orbit, first person and follow views.
-  const foreground = new T.Plane(),
-    deck = new T.Plane(),
-    slab = new T.Plane();
-  const foregroundSolid = solid.clone(),
-    foregroundGlass = glass.clone();
-  foregroundSolid.clippingPlanes = foregroundGlass.clippingPlanes = [
-    foreground,
-  ];
-  const deckSolid = solid.clone(),
-    deckGlass = glass.clone();
-  deckSolid.side = foregroundSolid.side = T.DoubleSide;
-  deckSolid.clippingPlanes = deckGlass.clippingPlanes = [deck];
-  const floorSurface = solid.clone();
-  floorSurface.clippingPlanes = [slab];
-  const shaft = solid.clone();
-  shaft.clippingPlanes = [foreground];
-  shaft.transparent = true;
-  shaft.opacity = 0.46;
-  shaft.side = T.FrontSide;
-  shaft.depthWrite = false;
+  const walls: T.Mesh[] = [];
   const sheer = solid.clone();
   sheer.transparent = true;
   sheer.opacity = 0.82;
   sheer.depthWrite = false;
-  const groups: {
-    mesh: T.Mesh;
-    level: number;
-    layer: Piece["layer"];
-    material: T.Material;
-  }[] = [];
-  for (const [level, { parts, elevation, floor }] of levels.entries()) {
-    const batches = new Map<string, Piece[]>();
-    for (const p of parts) {
-      if (p.liftId) continue;
-      const key = p.glass ? "glass" : (p.layer ?? "object");
-      const group = batches.get(key) ?? [];
-      group.push(p);
-      batches.set(key, group);
-    }
-    for (const group of batches.values()) {
-      const { layer, glass: pane } = group[0];
-      const material = pane ? glass : solid;
-      const mesh = batch(group, material, elevation);
-      if (mesh) groups.push({ mesh, level, layer, material });
-    }
+  for (const { parts, elevation, floor } of levels) {
+    const structural = (p: Piece) => view === "Building" && p.layer === "wall";
+    const surface = batch(parts.filter(structural), solid, elevation);
+    if (surface) walls.push(surface);
+    batch(
+      parts.filter((p) => !structural(p) && !p.glass && !p.liftId),
+      solid,
+      elevation,
+    );
+    batch(
+      parts.filter((p) => p.glass),
+      glass,
+      elevation,
+    );
     for (const p of parts)
       if (p.liftId) {
         const mesh = batch([p], solid, elevation);
@@ -177,44 +147,8 @@ export function renderBuilding(
   }
   node.appendChild(renderer.domElement);
   if (figure) scene.add(figure.root);
-  const caps = walk ? section(levels) : undefined;
-  if (caps) scene.add(caps.mesh);
-  let active = -1;
   function follow(view?: WalkCamera) {
-    if (!figure) return;
-    figure.root.visible = !!view?.distance;
-    const cut = view?.cut;
-    const level = cut ? levels.findIndex((l) => l.floor === cut.floor) : -1;
-    if (view && cut) {
-      const nx = -Math.sin(view.yaw),
-        nz = -Math.cos(view.yaw);
-      const center = nx * view.x + nz * view.y;
-      foreground.setComponents(nx, 0, nz, -center - cut.front);
-      deck.setComponents(nx, 0, nz, -center - cut.deck);
-      slab.setComponents(nx, 0, nz, -center - (cut.slab ?? cut.deck));
-    }
-    caps?.update(level, foreground, deck, slab);
-    if (level === active) return;
-    active = level;
-    for (const { mesh, level: index, layer, material } of groups) {
-      const delta = index - level;
-      const upper = level >= 0 && delta === 1;
-      const here = level >= 0 && delta === 0;
-      mesh.visible =
-        level < 0 || (delta <= 1 && !(delta >= 0 && layer === "ceiling"));
-      if (here && layer === "shaft") mesh.material = shaft;
-      else if (upper && layer === "slab") mesh.material = floorSurface;
-      else if (upper && layer !== "landing")
-        mesh.material = material === glass ? deckGlass : deckSolid;
-      else if (
-        (here && layer !== "slab" && layer !== "landing") ||
-        (upper && layer === "landing")
-      )
-        mesh.material = material === glass ? foregroundGlass : foregroundSolid;
-      else mesh.material = material;
-      mesh.castShadow = !upper && material === solid;
-    }
-    renderer.shadowMap.needsUpdate = true;
+    if (figure) figure.root.visible = !!view?.distance;
   }
   const controls = walk
     ? undefined
@@ -274,8 +208,7 @@ export function renderBuilding(
     fit,
     translucent(value: boolean) {
       if (view !== "Building") return;
-      for (const { mesh, layer } of groups)
-        if (layer === "wall") mesh.material = value ? sheer : solid;
+      for (const mesh of walls) mesh.material = value ? sheer : solid;
       draw();
     },
     outside() {
@@ -302,18 +235,7 @@ export function renderBuilding(
           if (o.parent !== enclosed) o.material.dispose();
         }
       });
-      for (const mat of [
-        solid,
-        glass,
-        foregroundSolid,
-        foregroundGlass,
-        deckSolid,
-        deckGlass,
-        floorSurface,
-        shaft,
-        sheer,
-      ])
-        mat.dispose();
+      for (const mat of [solid, glass, sheer]) mat.dispose();
       sun.shadow.dispose();
       renderer.dispose();
       renderer.domElement.remove();

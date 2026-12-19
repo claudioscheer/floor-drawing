@@ -176,6 +176,12 @@ const words: Record<string, [string, string]> = {
     "Isso atravessaria uma parede ou outro objeto. Tente uma mudança menor.",
     "Eso atravesaría una pared u otro objeto. Prueba un cambio menor.",
   ],
+  "L-shaped stairs need at least 2 m in each direction.": [
+    "A escada em L precisa de pelo menos 2 m em cada direção.",
+    "La escalera en L necesita al menos 2 m en cada dirección.",
+  ],
+  "L-shaped stairs": ["Escada em L", "Escalera en L"],
+  "Turn on ascent": ["Curva na subida", "Giro al subir"],
   Stairs: ["Escada", "Escalera"],
   Name: ["Nome", "Nombre"],
   Width: ["Largura", "Ancho"],

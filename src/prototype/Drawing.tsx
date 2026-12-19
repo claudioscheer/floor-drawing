@@ -1,3 +1,4 @@
+import { stairParts, along } from "./stairs";
 import { obstructed } from "./connections";
 import { footprint, intersects } from "./placement";
 import { useLanguage } from "./language";
@@ -63,6 +64,41 @@ export function SymbolView({ i }: { i: Item }) {
       fill={color}
     />
   );
+  if (i.turn) {
+    const { first, last, corner } = stairParts({ ...i, x: 0, y: 0, angle: 0 });
+    const top = along(last, 0, -last.h / 2 + 17);
+    const direction = i.turn === "right" ? 1 : -1;
+    return (
+      <g className="symbol" stroke="#443d346e" strokeWidth={1.6}>
+        {corner && rect(corner.x, corner.y, corner.w, corner.h, c, 1)}
+        {[first, last].map((run) => {
+          const count = Math.max(3, Math.round(run.h / 23));
+          return (
+            <g
+              key={run.angle}
+              transform={`translate(${run.x} ${run.y}) rotate(${run.angle})`}
+            >
+              {rect(0, 0, run.w, run.h, c, 1)}
+              {Array.from({ length: count - 1 }, (_, j) => (
+                <path
+                  key={j}
+                  d={`M${-run.w / 2} ${run.h * ((j + 1) / count - 0.5)}h${run.w}`}
+                />
+              ))}
+            </g>
+          );
+        })}
+        <path
+          d={`M${first.x} ${i.h / 2 - 20}V${top.y}H${top.x}l${-16 * direction} -12m${16 * direction} 12l${-16 * direction} 12`}
+          fill="none"
+          stroke="#343838"
+          strokeWidth={5}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      </g>
+    );
+  }
   const white = "#fffaf1";
   const seats = k === "Armchair" ? 1 : 3;
   return (
