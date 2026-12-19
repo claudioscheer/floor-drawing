@@ -90,3 +90,20 @@ export type Selection = Item | Opening | Room;
 export type Locale = "en" | "pt-BR" | "es";
 /** Browser inference message returned to the editor. */
 export type ModelResult = { raw: string; ms: number };
+
+/** Walk camera orbit in plan cm and radians. Zero distance places the eye at the target.
+ * Cut distances run forward from the target to the wall and upper slab sections. */
+export type WalkCamera = Point & {
+  height: number;
+  yaw: number;
+  pitch: number;
+  angle: number;
+  distance: number;
+  cut?: {
+    floor: Floor;
+    elevation: number;
+    front: number;
+    deck: number;
+    slab?: number;
+  };
+};

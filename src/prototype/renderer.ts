@@ -2,7 +2,7 @@ import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { BuildingView, Floor, Piece, Item } from "@fp/types";
+import type { BuildingView, Floor, Piece, WalkCamera } from "@fp/types";
 import { section } from "./section";
 import { walker } from "./walker";
 
@@ -73,7 +73,8 @@ export function renderBuilding(
   // Only the foreground is cut away. Both floors use the same geometry
   // and world coordinates in orbit, first person and follow views.
   const foreground = new T.Plane(),
-    deck = new T.Plane();
+    deck = new T.Plane(),
+    slab = new T.Plane();
   const foregroundSolid = solid.clone(),
     foregroundGlass = glass.clone();
   foregroundSolid.clippingPlanes = foregroundGlass.clippingPlanes = [
@@ -83,6 +84,8 @@ export function renderBuilding(
     deckGlass = glass.clone();
   deckSolid.side = foregroundSolid.side = T.DoubleSide;
   deckSolid.clippingPlanes = deckGlass.clippingPlanes = [deck];
+  const floorSurface = solid.clone();
+  floorSurface.clippingPlanes = [slab];
   const shaft = solid.clone();
   shaft.clippingPlanes = [foreground];
   shaft.transparent = true;
@@ -177,28 +180,20 @@ export function renderBuilding(
   const caps = walk ? section(levels) : undefined;
   if (caps) scene.add(caps.mesh);
   let active = -1;
-  function follow(floor?: Floor, yaw = 0, outside = false, flight?: Item) {
+  function follow(view?: WalkCamera) {
     if (!figure) return;
-    figure.root.visible = !!floor;
-    const level =
-      floor && !outside ? levels.findIndex((l) => l.floor === floor) : -1;
-    if (level >= 0) {
-      const { x, y, z } = figure.root.position;
-      const nx = -Math.sin(yaw),
-        nz = -Math.cos(yaw);
-      if (flight) {
-        // Hold the cut planes at the two ends, independent of the walker.
-        const center = nx * flight.x + nz * flight.y;
-        foreground.setComponents(nx, 0, nz, -center + flight.h / 2 + 18);
-        deck.setComponents(nx, 0, nz, -center - flight.h / 2);
-      } else {
-        const forward = nx * x + nz * z;
-        foreground.setComponents(nx, 0, nz, 18 - forward);
-        const progress = (y - levels[level].elevation) / levels[level].rise;
-        deck.setComponents(nx, 0, nz, -forward - 206 + 224 * progress);
-      }
+    figure.root.visible = !!view?.distance;
+    const cut = view?.cut;
+    const level = cut ? levels.findIndex((l) => l.floor === cut.floor) : -1;
+    if (view && cut) {
+      const nx = -Math.sin(view.yaw),
+        nz = -Math.cos(view.yaw);
+      const center = nx * view.x + nz * view.y;
+      foreground.setComponents(nx, 0, nz, -center - cut.front);
+      deck.setComponents(nx, 0, nz, -center - cut.deck);
+      slab.setComponents(nx, 0, nz, -center - (cut.slab ?? cut.deck));
     }
-    caps?.update(level, foreground, deck);
+    caps?.update(level, foreground, deck, slab);
     if (level === active) return;
     active = level;
     for (const { mesh, level: index, layer, material } of groups) {
@@ -208,6 +203,7 @@ export function renderBuilding(
       mesh.visible =
         level < 0 || (delta <= 1 && !(delta >= 0 && layer === "ceiling"));
       if (here && layer === "shaft") mesh.material = shaft;
+      else if (upper && layer === "slab") mesh.material = floorSurface;
       else if (upper && layer !== "landing")
         mesh.material = material === glass ? deckGlass : deckSolid;
       else if (
@@ -313,6 +309,7 @@ export function renderBuilding(
         foregroundGlass,
         deckSolid,
         deckGlass,
+        floorSurface,
         shaft,
         sheer,
       ])

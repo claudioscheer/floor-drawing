@@ -54,7 +54,7 @@ export function section(levels: { parts: Piece[]; elevation: number }[]) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   const edge = [new T.Vector3(), new T.Vector3()];
-  function update(level: number, front: T.Plane, deck: T.Plane) {
+  function update(level: number, front: T.Plane, deck: T.Plane, slab: T.Plane) {
     mesh.visible = level >= 0;
     if (!mesh.visible) return;
     let cursor = 0;
@@ -62,7 +62,12 @@ export function section(levels: { parts: Piece[]; elevation: number }[]) {
       for (const { corners, bottom, top, layer, color } of boxes[index] ?? []) {
         if (index === level && (layer === "slab" || layer === "landing"))
           continue;
-        const plane = index === level || layer === "landing" ? front : deck;
+        const plane =
+          index === level || layer === "landing"
+            ? front
+            : layer === "slab"
+              ? slab
+              : deck;
         let count = 0;
         for (let j = 0; j < 4; j++) {
           const a = corners[j],
