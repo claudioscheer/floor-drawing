@@ -66,6 +66,9 @@ export type Piece = Point & {
   /** Shared elevator ID for the moving platform. */
   liftId?: string;
   glass?: boolean;
+  /** Structural layer for camera cutaways and wall transparency. */
+  layer?:
+    "wall" | "frame" | "slab" | "ceiling" | "shaft" | "flight" | "landing";
 };
 
 /** A story with a finished floor elevation and distance to the next floor, in cm. */

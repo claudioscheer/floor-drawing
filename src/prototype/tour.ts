@@ -1,5 +1,5 @@
 import type { Floor, Item, Story } from "@fp/types";
-import { walkingSpace, passage, rideView } from "./building";
+import { walkingSpace, passage, rideView, elevatorAt } from "./building";
 import type { renderBuilding } from "./renderer";
 import { walkView } from "./walk";
 
@@ -7,6 +7,7 @@ import { walkView } from "./walk";
 export function tour(
   render: ReturnType<typeof renderBuilding>,
   setOutside: (value: boolean) => void,
+  setCabin: (value: ReturnType<typeof elevatorAt>) => void,
 ) {
   const { camera, levels, canvas, draw, platform } = render;
   let current: Story | undefined, travel: ((f: Floor) => void) | undefined;
@@ -18,39 +19,74 @@ export function tour(
   let canMove: ReturnType<typeof walkingSpace> | undefined;
   let yaw = 0,
     pitch = -0.25,
-    tilt = 0.88,
-    zoom = 485,
+    tilt = 1.04,
+    zoom = 570,
     phase = 0;
   let thirdPerson = true,
     exterior = false;
   const clamp = (n: number, min: number, max: number) =>
     Math.max(min, Math.min(max, n));
+  canvas.tabIndex = -1;
+  const floors = levels.map((l) => l.floor);
+  const descending = levels.slice().reverse();
+  let cabin: ReturnType<typeof elevatorAt>;
+  function prompt(next?: ReturnType<typeof elevatorAt>) {
+    if (next?.lift === cabin?.lift) return;
+    cabin = next;
+    setCabin(next);
+  }
+
+  function chase(
+    floor: Floor,
+    x: number,
+    y: number,
+    height: number,
+    heading: number,
+    distance: number,
+    facing: number,
+    outside = false,
+  ) {
+    const hero = render.figure;
+    if (!hero) return;
+    phase += distance * 0.046;
+    hero.root.position.set(x, height, y);
+    hero.root.rotation.y = facing;
+    hero.pose(phase, distance > 0);
+    render.follow(floor, heading, outside);
+    const angle = outside ? clamp(0.3 - pitch, 0.07, 1.35) : tilt;
+    const radius = zoom * Math.cos(angle);
+    camera.position.set(
+      x + Math.sin(heading) * radius,
+      height + 78 + zoom * Math.sin(angle),
+      y + Math.cos(heading) * radius,
+    );
+    camera.rotation.set(-angle + (outside ? 0.27 : 0.115), heading, 0, "YXZ");
+  }
+
   function paint(dx = 0, dy = 0) {
     if (!current || animation) return;
-    const hero = render.figure;
-    const follow = thirdPerson && !exterior && hero;
-    render.follow(follow ? current.floor : undefined, current.elevation);
-    if (follow) {
+    prompt(exterior ? undefined : elevatorAt(current.floor, position, floors));
+    if (thirdPerson) {
       const distance = Math.hypot(dx, dy);
-      phase += distance * 0.046;
-      follow.root.position.set(position.x, current.elevation, position.y);
-      follow.root.rotation.y = distance ? Math.atan2(-dx, -dy) : yaw;
-      follow.pose(phase, distance > 0);
-      const radius = zoom * Math.cos(tilt);
-      camera.position.set(
-        position.x + Math.sin(yaw) * radius,
-        current.elevation + 78 + zoom * Math.sin(tilt),
-        position.y + Math.cos(yaw) * radius,
+      chase(
+        current.floor,
+        position.x,
+        position.y,
+        current.elevation,
+        yaw,
+        distance,
+        distance ? Math.atan2(-dx, -dy) : yaw,
+        exterior,
       );
-      camera.rotation.set(-tilt + 0.115, yaw, 0, "YXZ");
     } else {
+      render.follow();
       camera.position.set(position.x, current.elevation + 157, position.y);
       camera.rotation.set(pitch, yaw, 0, "YXZ");
     }
     draw();
   }
   function wheel(e: WheelEvent) {
-    if (!thirdPerson || exterior || animation) return;
+    if (!thirdPerson || animation) return;
     e.preventDefault();
     zoom = clamp(zoom * Math.exp(e.deltaY * 0.0012), 285, 800);
     paint();
@@ -61,12 +97,19 @@ export function tour(
     cancelAnimationFrame(walking);
     walking = 0;
   }
-  function enter(story: Story, entry?: Item) {
-    const view = walkView(
-      story.floor,
-      entry,
-      !current || story.elevation > current.elevation,
-    );
+  function enter(story: Story, entry?: Item, inCar = false) {
+    const view =
+      inCar && entry
+        ? {
+            x: entry.x,
+            y: entry.y,
+            yaw: Math.PI - (entry.angle * Math.PI) / 180,
+          }
+        : walkView(
+            story.floor,
+            entry,
+            !current || story.elevation > current.elevation,
+          );
     current = story;
     canMove = walkingSpace(story.floor, story.elevation > 0);
     exterior = false;
@@ -95,20 +138,61 @@ export function tour(
       3900,
       1100 + Math.abs(target.elevation - from) * 0.7,
     );
+    const inCar = cabin?.lift === i;
     stop();
-    render.follow(undefined);
+    prompt();
+    const stairs = i.kind === "Stairs";
+    const landing = stairs
+      ? walkView(target.floor, i, target.elevation > from)
+      : undefined;
+    let previousT = 0;
     function animate(now: number) {
       if (!target) return;
       const t = Math.min(1, Math.max(0, (now - start) / duration));
-      const view = rideView(i, from, target.elevation, t * t * (3 - 2 * t));
-      camera.position.set(view.x, view.height, view.y);
-      camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
-      if (i.kind === "Elevator") platform(view.height - 157, i.id);
+      const progress = t * t * (3 - 2 * t);
+      const view = rideView(
+        i,
+        from,
+        target.elevation,
+        stairs ? Math.min(1, progress / 0.9) : progress,
+      );
+      if (
+        landing &&
+        progress > 0.9 &&
+        Math.hypot(landing.x - view.x, landing.y - view.y) <= 31
+      ) {
+        const exit = (progress - 0.9) * 10;
+        view.x += (landing.x - view.x) * exit;
+        view.y += (landing.y - view.y) * exit;
+        const angle = landing.yaw - view.yaw;
+        view.yaw += Math.atan2(Math.sin(angle), Math.cos(angle)) * exit;
+      }
+      const height = view.height - 157;
+      if (!stairs) platform(height, i.id);
+      if (thirdPerson) {
+        const story =
+          descending.find((l) => l.elevation <= height) ?? levels[0];
+        const heading = stairs ? view.yaw : view.yaw - Math.PI;
+        chase(
+          story.floor,
+          view.x,
+          view.y,
+          height,
+          heading,
+          stairs ? (progress - previousT) * i.h : 0,
+          view.yaw,
+        );
+        previousT = progress;
+      } else {
+        render.follow();
+        camera.position.set(view.x, view.height, view.y);
+        camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
+      }
       draw();
       if (t < 1) animation = requestAnimationFrame(animate);
       else {
         animation = 0;
-        enter(target, i);
+        enter(target, i, inCar);
         travel?.(target.floor);
       }
     }
@@ -139,6 +223,7 @@ export function tour(
       );
       if (out !== exterior) {
         exterior = out;
+        pitch = out ? 0 : -0.25;
         setOutside(out);
       }
     }
@@ -156,7 +241,9 @@ export function tour(
     const seconds = clamp((time - previous) / 1000, 0, 0.14);
     previous = time;
     yaw += (Number(keys.has("q")) - Number(keys.has("e"))) * seconds * 2.85;
-    const distance = (335 * seconds) / Math.max(1, Math.hypot(forward, right));
+    const distance =
+      ((exterior ? 900 : 335) * seconds) /
+      Math.max(1, Math.hypot(forward, right));
     const x = position.x,
       y = position.y;
     // Subdivide instead of clipping distance on slower displays. Every
@@ -179,6 +266,7 @@ export function tour(
       return;
     }
     if (animation) return;
+    if (!keys.size) canvas.focus({ preventScroll: true });
     keys.add(key);
     if (!walking) {
       const time = performance.now();
@@ -199,6 +287,24 @@ export function tour(
     e: "e",
   };
   function key(e: KeyboardEvent) {
+    if (
+      (e.code === "Space" || e.key === " ") &&
+      cabin &&
+      e.type === "keydown" &&
+      !e.altKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !(
+        e.target instanceof HTMLElement &&
+        e.target.closest(
+          "input,select,textarea,[contenteditable=true],button:focus-visible:not(.walkKeys button)",
+        )
+      )
+    ) {
+      e.preventDefault();
+      if (!e.repeat) ride(cabin.lift, cabin.stops[0]);
+      return;
+    }
     const k = directions[e.key.toLowerCase()];
     if (
       !k ||
@@ -254,6 +360,7 @@ export function tour(
         pitch = camera.rotation.x;
         exterior = true;
         setOutside(true);
+        paint();
         travel?.(current.floor);
       } else if (current) enter(current);
     },

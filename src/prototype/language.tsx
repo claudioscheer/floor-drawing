@@ -136,6 +136,8 @@ const words: Record<string, [string, string]> = {
   "Find clear space": ["Buscar espaço livre", "Buscar espacio libre"],
   "Move stairs": ["Mover a escada", "Mover la escalera"],
   "First person": ["Primeira pessoa", "Primera persona"],
+  "Translucent walls": ["Paredes translúcidas", "Paredes translúcidas"],
+  Space: ["Espaço", "Espacio"],
   "Third person": ["Terceira pessoa", "Tercera persona"],
   "Drag to turn · WASD to walk · Q / E to turn": [
     "Arraste para virar · WASD para andar · Q / E para virar",

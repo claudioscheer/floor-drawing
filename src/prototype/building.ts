@@ -80,6 +80,24 @@ export function passage(f: Floor, from: Point, to: Point) {
   return {};
 }
 
+/** Identify the occupied car and order served destinations, nearest up first.
+ * @param p Walker center in plan centimeters.
+ */
+export function elevatorAt(f: Floor, p: Point, floors: Floor[]) {
+  for (const lift of f.items) {
+    if (lift.kind !== "Elevator" || !lift.stops?.includes(f.id)) continue;
+    const at = local(lift, p);
+    if (Math.abs(at.x) >= lift.w / 2 || Math.abs(at.y) >= lift.h / 2) continue;
+    const index = floors.indexOf(f);
+    const stops = [
+      ...floors.slice(index + 1),
+      ...floors.slice(0, index).reverse(),
+    ].filter((g) => lift.stops?.includes(g.id));
+    if (stops.length) return { lift, stops };
+  }
+  return undefined;
+}
+
 /** Eye position in cm along the actual flight or shaft between two stops. */
 export function rideView(i: Item, from: number, to: number, t: number) {
   const a = (i.angle * Math.PI) / 180,

@@ -77,6 +77,7 @@ export function pieces(
 ): Piece[] {
   const separated = view === "Separated";
   const all: Piece[] = [];
+  let layer: Piece["layer"];
   const wood = "#ad7447",
     porcelain = "#f8f6ef",
     ink = "#343738",
@@ -95,7 +96,7 @@ export function pieces(
     shape: Piece["shape"] = "box",
   ) {
     if (w > 0 && h > 0 && d > 0)
-      all.push({ x, y, z, w, h, d, color, angle, radius, shape });
+      all.push({ x, y, z, w, h, d, color, angle, radius, shape, layer });
   }
   for (const r of f.rooms) {
     const base = { x: r.x, y: r.y, w: r.w, h: r.h };
@@ -117,10 +118,36 @@ export function pieces(
       )
         tops = tops.flatMap((s) => subtract(s, hole));
     }
-    for (const s of slabs) {
+    function surface(s: Box) {
       part(s.x + s.w / 2, s.y + s.h / 2, -2, s.w, s.h, 4, r.finish);
       part(s.x + s.w / 2, s.y + s.h / 2, -12, s.w, s.h, 16, "#c9c5b9");
     }
+    // Keep the first 60 cm of the upper floor at the stair exit visible
+    // even when the rest of the slab is cut away by the follow camera.
+    if (view === "Walk")
+      for (const i of f.items) {
+        if (i.kind !== "Stairs" || i.stops?.[1] !== f.id) continue;
+        const angle = (i.angle * Math.PI) / 180;
+        const pad = footprint({
+          ...i,
+          h: 60,
+          x: i.x + Math.sin(angle) * (i.h / 2 + 30),
+          y: i.y - Math.cos(angle) * (i.h / 2 + 30),
+        });
+        if (!inside(base, pad)) continue;
+        layer = "landing";
+        slabs = slabs.flatMap((s) => {
+          const x = Math.max(s.x, pad.x),
+            y = Math.max(s.y, pad.y);
+          const w = Math.min(s.x + s.w, pad.x + pad.w) - x,
+            h = Math.min(s.y + s.h, pad.y + pad.h) - y;
+          if (w > 0.001 && h > 0.001) surface({ x, y, w, h });
+          return subtract(s, pad);
+        });
+      }
+    layer = "slab";
+    for (const s of slabs) surface(s);
+    layer = "ceiling";
     if (view === "Walk")
       for (const s of tops)
         part(
@@ -144,6 +171,7 @@ export function pieces(
       color = wall,
       thick = 14,
     ) {
+      layer = color === wall ? "wall" : "frame";
       const [x, y] = pos((start + end) / 2);
       part(
         x,
@@ -193,6 +221,7 @@ export function pieces(
     run(cursor, b + 7);
   }
   for (const i of f.items) {
+    layer = undefined;
     const first = all.length;
     const high = story?.rise ?? (full ? 270 : 117);
     const { kind: k, color: c, angle } = i;
@@ -292,6 +321,7 @@ export function pieces(
         );
       }
     } else if (k === "Elevator") {
+      layer = "shaft";
       const open = i.stops?.includes(f.id);
       if (!story || i.stops?.[0] === f.id || !i.stops?.length) {
         box(0, 0, 3, w, h, 6, c);
@@ -299,14 +329,43 @@ export function pieces(
       }
       box(0, -h / 2 + 4, high / 2, w, 8, high, c);
       for (const side of [-1, 1]) {
+        layer = "shaft";
         box(side * (w / 2 - 4), 0, high / 2, 8, h, high, c);
+        layer = "frame";
+        if (story) {
+          box(
+            side * (w / 2 - 4),
+            -h / 2 + 4,
+            high / 2,
+            9,
+            9,
+            high,
+            "#455958",
+            1,
+          );
+          box(side * (w / 2 - 4), 0, high - 4, 9, h, 8, "#455958", 1);
+        }
         box(side * (w / 2 - 16), h / 2 - 4, high / 2, 32, 8, high, "#435050");
+      }
+      if (story && open) {
+        box(0, -h / 2 + 9, 94, w - 20, 4, 5, "#d1d8d6", 2);
+        box(w / 2 - 24, -h / 2 + 9, 126, 16, 3, 36, "#304343", 2);
+        for (const z of [120, 132])
+          box(w / 2 - 24, -h / 2 + 11, z, 6, 2, 6, "#fff4bf", 1);
       }
       if (!open) box(0, h / 2 - 4, high / 2, w - 64, 8, high, "#a6baba");
       else box(0, h / 2 - 4, high - 8, w - 64, 8, 16, "#495553");
     } else if (k === "Stairs") {
       const landing = i.stops?.[1] === f.id;
-      if ((story || separated) && landing) continue;
+      if ((story || separated) && landing) {
+        // A contrasting nosing marks the actual exit, including on rotated flights.
+        if (story) {
+          layer = "landing";
+          box(0, -h / 2 - 3, 0.5, w, 6, 1, wood, 0);
+        }
+        continue;
+      }
+      layer = "flight";
       const rise =
         story?.rise ??
         (full
@@ -318,16 +377,20 @@ export function pieces(
                 i.y <= r.y + r.h,
             )?.height ?? 270)
           : high);
-      for (let j = 0; j < 12; j++)
+      const steps = story ? Math.ceil(rise / 18) : 12;
+      for (let j = 0; j < steps; j++) {
+        const top = ((j + 1) * rise) / steps;
         box(
           0,
-          h / 2 - (h * (j + 0.5)) / 12,
-          landing ? -((12 - j) * rise) / 12 : ((j + 1) * rise) / 24,
+          h / 2 - (h * (j + 0.5)) / steps,
+          landing ? -((steps - j) * rise) / steps : top / 2,
           w,
-          h / 12,
-          landing ? 10 : ((j + 1) * rise) / 12,
+          h / steps,
+          landing ? 10 : top,
           c,
+          1,
         );
+      }
     } else if (k === "Sink" || k === "Bathtub" || k === "Toilet") {
       const z = k === "Sink" ? 90 : 50;
       box(0, 0, z / 2, w, h, z, c, 10);

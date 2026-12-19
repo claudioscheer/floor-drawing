@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
 import type { Floor, Piece } from "@fp/types";
-import { building, passage, rideView, canStep } from "@fp/prototype/building";
+import {
+  building,
+  passage,
+  rideView,
+  canStep,
+  elevatorAt,
+} from "@fp/prototype/building";
+import { walkView } from "@fp/prototype/walk";
 import { empty, item } from "@fp/prototype/plan";
 
 function house() {
@@ -34,6 +41,42 @@ function house() {
 const covers = (p: Piece, x: number, y: number) =>
   Math.abs(p.x - x) < p.w / 2 && Math.abs(p.y - y) < p.h / 2;
 describe("Whole building", () => {
+  it("shows only actual stops while inside a rotated car and prioritizes the next floor above", () => {
+    const { floors, lift } = house();
+    const [a, b, c] = floors;
+    lift.angle = 90;
+    lift.w = 120;
+    expect(elevatorAt(a, { x: 200, y: 130 }, floors)?.stops).toEqual([c]);
+    expect(elevatorAt(a, { x: 130, y: 200 }, floors)).toBeUndefined();
+    expect(elevatorAt(b, lift, floors)).toBeUndefined();
+    expect(elevatorAt(c, lift, floors)?.stops).toEqual([a]);
+    lift.stops = floors.map((f) => f.id);
+    expect(elevatorAt(b, lift, floors)?.stops).toEqual([c, a]);
+    expect(elevatorAt(c, lift, floors)?.stops).toEqual([b, a]);
+  });
+  it("retains room heights and lands on the upper finish of a rotated flight", () => {
+    const { floors, stairs } = house();
+    stairs.x = 300;
+    stairs.y = 340;
+    stairs.angle = 90;
+    const [lower, upper] = building(floors, "Walk");
+    const top = lower.parts.filter((p) => p.layer === "flight").at(-1);
+    if (!top) throw Error("Missing top tread");
+    expect(top.z + top.d / 2).toBe(upper.elevation);
+    expect(top.x + top.h / 2).toBeCloseTo(450);
+    const pad = upper.parts.find((p) => p.layer === "landing" && p.z === -2);
+    const exit = walkView(upper.floor, stairs, true);
+    expect(exit.x).toBeCloseTo(480);
+    expect(exit.y).toBeCloseTo(stairs.y);
+    expect(pad).toMatchObject({ x: 480, y: stairs.y, w: 60, h: stairs.w });
+    expect(lower.parts.some((p) => p.layer === "wall" && p.d === 310)).toBe(
+      true,
+    );
+    const area = upper.parts
+      .filter((p) => p.z === -2)
+      .reduce((a, p) => a + p.w * p.h, 0);
+    expect(area).toBeCloseTo(600 * 600 - stairs.w * stairs.h - 160 * 160);
+  });
   it("uses the tallest room per story plus the slab, preserving horizontal offsets", () => {
     const { floors } = house();
     floors[1].rooms.push({
@@ -57,7 +100,8 @@ describe("Whole building", () => {
     const { floors, stairs } = house();
     const [lower, upper, top] = building(floors, "Walk");
     const flight = lower.parts.filter((p) => p.color === stairs.color);
-    expect(flight).toHaveLength(12);
+    expect(flight).toHaveLength(Math.ceil(upper.elevation / 18));
+    expect(flight[0].d).toBeLessThanOrEqual(18);
     expect(Math.max(...flight.map((p) => p.z + p.d / 2))).toBe(upper.elevation);
     expect(upper.parts.some((p) => p.color === stairs.color)).toBe(false);
     const atStairs = (p: Piece) => covers(p, stairs.x, stairs.y);

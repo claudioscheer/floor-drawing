@@ -283,7 +283,12 @@ try {
     );
   await pressed("Building");
   const stacked = await canvas.screenshot();
+  await pressed("Translucent walls");
+  await button("Translucent walls");
+  assert.ok(!stacked.equals(await canvas.screenshot()));
+  await button("Translucent walls");
   await button("Separated");
+  assert.equal(await page.locator(".seeThrough").count(), 0);
   await pressed("Separated");
   assert.ok(!stacked.equals(await canvas.screenshot()));
   await title("Fit building");
@@ -429,8 +434,7 @@ try {
     .getByText("Upstairs", { exact: true })
     .waitFor();
   await page.keyboard.up("a");
-  const right = page.locator(".walkKeys button").last();
-  await right.hover();
+  await page.getByTitle("Backward", { exact: true }).hover();
   await page.mouse.down();
   await page
     .locator(".floors")
@@ -465,6 +469,44 @@ try {
   assert.deepEqual(fixed[0].items[0], fixed[1].items[0]);
   assert.equal(await page.locator("[data-clearance-warning]").count(), 0);
   await title("Undo");
+  assert.deepEqual(await read(), levels);
+  // Enter the car on foot, using the on-screen button, then Space.
+  for (const f of levels) {
+    f.openings = [];
+    f.items = [
+      {
+        ...stairs,
+        kind: "Elevator",
+        id: "car",
+        x: 300,
+        y: 180,
+        w: 160,
+        h: 160,
+      },
+    ];
+  }
+  await loadLevels();
+  await button("Walk");
+  await canvas.waitFor();
+  await page.getByTitle("Forward", { exact: true }).hover();
+  await page.mouse.down();
+  const cabin = page.locator(".cabin");
+  await cabin.waitFor();
+  await page.mouse.up();
+  await cabin.getByText("Space").waitFor();
+  await page.keyboard.press("Space");
+  await floorButton.getByText("Upstairs", { exact: true }).waitFor();
+  await cabin.getByRole("button", { name: /Downstairs/ }).click();
+  await floorButton.getByText("Downstairs", { exact: true }).waitFor();
+  await title("First person");
+  await page.keyboard.down("w");
+  await cabin.waitFor({ state: "hidden" });
+  await page.keyboard.up("w");
+  await page.keyboard.down("s");
+  await cabin.waitFor();
+  await page.keyboard.up("s");
+  await page.keyboard.press("Space");
+  await floorButton.getByText("Upstairs", { exact: true }).waitFor();
   assert.deepEqual(await read(), levels);
   assert.deepEqual(errors, []);
   assert.deepEqual(
