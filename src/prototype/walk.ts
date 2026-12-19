@@ -10,14 +10,24 @@ export function walkView(floor: Floor, entry?: Item, up = true) {
     const end = rideView(entry, 0, up ? 1 : -1, 1);
     const dx = -Math.sin(end.yaw),
       dy = -Math.cos(end.yaw);
-    const exit = { x: end.x + 30 * dx, y: end.y + 30 * dy, yaw: end.yaw };
-    // Preserve the direction of travel where there is space to look ahead.
     const clear = walkingSpace(floor, true);
-    if (
-      clear(exit, exit) &&
-      clear(exit, { x: exit.x + dx * 120, y: exit.y + dy * 120 })
-    )
-      return exit;
+    // Older plans can have less than 30 cm between the stair and a wall.
+    // Keep movement aligned with the view from the foot of the stairs.
+    const yaw = -(entry.angle * Math.PI) / 180;
+    for (let distance = 30; distance >= 0; distance--) {
+      const exit = { x: end.x + dx * distance, y: end.y + dy * distance, yaw };
+      if (clear(exit, exit) && clear(end, exit)) return exit;
+    }
+    // If the end meets a wall, use the tread directly beside it.
+    for (
+      let distance = 1;
+      distance <= Math.min(30, entry.h * 0.15);
+      distance++
+    ) {
+      const tread = { x: end.x - dx * distance, y: end.y - dy * distance, yaw };
+      if (clear(tread, tread)) return tread;
+    }
+    return { x: end.x, y: end.y, yaw };
   }
   const room = entry
     ? floor.rooms.find((r) => inside(r, footprint(entry)))
@@ -111,12 +121,6 @@ function roomView(
     }
   };
   consider(start.x, start.y);
-  if (
-    entry?.kind === "Stairs" &&
-    entry.stops?.length === 2 &&
-    Number.isFinite(best)
-  )
-    return view;
   const step = Math.max(25, Math.max(room.w, room.h) / 24);
   for (let x = room.x + 30; x <= room.x + room.w - 30; x += step)
     for (let y = room.y + 30; y <= room.y + room.h - 30; y += step)

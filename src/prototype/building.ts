@@ -54,8 +54,14 @@ export function passage(f: Floor, from: Point, to: Point) {
       Math.abs(p.x) < i.w / 2 && Math.abs(p.y) < i.h / 2;
     if (!contains(next) && !contains(prev)) continue;
     if (i.kind === "Stairs") {
-      if (contains(prev)) continue;
       const up = i.stops[0] === f.id;
+      // A cramped legacy landing can leave the walker on the end tread.
+      // Allow stepping away, and trigger the return only on inward movement.
+      if (
+        contains(prev) &&
+        (!contains(next) || (up ? prev.y - next.y : next.y - prev.y) <= 0.001)
+      )
+        continue;
       if ((up ? next.y : -next.y) > i.h * 0.17)
         return { stairs: i, to: up ? i.stops[1] : i.stops[0] };
       return { blocked: true };

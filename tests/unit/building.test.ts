@@ -54,6 +54,27 @@ describe("Whole building", () => {
     expect(elevatorAt(b, lift, floors)?.stops).toEqual([c, a]);
     expect(elevatorAt(c, lift, floors)?.stops).toEqual([b, a]);
   });
+  it("keeps the walker on the stair axis even at the cramped office wall", () => {
+    const { floors, stairs } = house();
+    const [lower, upper] = floors;
+    stairs.x = 346;
+    stairs.y = 270;
+    for (const f of [lower, upper]) {
+      f.rooms[0].w = 450;
+      f.rooms[0].h = 450;
+    }
+    const bottom = walkView(lower, stairs, false);
+    expect(bottom).toMatchObject({ x: 346, y: 423 });
+    expect(canStep(lower, bottom, bottom, false)).toBe(true);
+    expect(passage(lower, bottom, { x: 346, y: 418 }).to).toBe(upper.id);
+    expect(walkView(upper, stairs, true)).toMatchObject({ x: 346, y: 90 });
+    lower.rooms[0].h = 420;
+    const tread = walkView(lower, stairs, false);
+    expect(tread).toMatchObject({ x: 346, y: 393 });
+    expect(canStep(lower, tread, tread, false)).toBe(true);
+    expect(passage(lower, tread, { x: 346, y: 388 }).to).toBe(upper.id);
+    expect(passage(lower, tread, { x: 351, y: 393 }).to).toBeUndefined();
+  });
   it("retains room heights and lands on the upper finish of a rotated flight", () => {
     const { floors, stairs } = house();
     stairs.x = 300;

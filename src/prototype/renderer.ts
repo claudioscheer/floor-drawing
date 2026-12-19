@@ -2,7 +2,7 @@ import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { BuildingView, Floor, Piece } from "@fp/types";
+import type { BuildingView, Floor, Piece, Item } from "@fp/types";
 import { section } from "./section";
 import { walker } from "./walker";
 
@@ -177,23 +177,26 @@ export function renderBuilding(
   const caps = walk ? section(levels) : undefined;
   if (caps) scene.add(caps.mesh);
   let active = -1;
-  function follow(floor?: Floor, yaw = 0, outside = false) {
+  function follow(floor?: Floor, yaw = 0, outside = false, flight?: Item) {
     if (!figure) return;
     figure.root.visible = !!floor;
     const level =
       floor && !outside ? levels.findIndex((l) => l.floor === floor) : -1;
     if (level >= 0) {
       const { x, y, z } = figure.root.position;
-      const forward = -Math.sin(yaw) * x - Math.cos(yaw) * z;
-      foreground.setComponents(-Math.sin(yaw), 0, -Math.cos(yaw), 18 - forward);
-      // Progressively reveal the landing as the walker reaches the next floor.
-      const progress = (y - levels[level].elevation) / levels[level].rise;
-      deck.setComponents(
-        -Math.sin(yaw),
-        0,
-        -Math.cos(yaw),
-        -forward - 206 + 224 * progress,
-      );
+      const nx = -Math.sin(yaw),
+        nz = -Math.cos(yaw);
+      if (flight) {
+        // Hold the cut planes at the two ends, independent of the walker.
+        const center = nx * flight.x + nz * flight.y;
+        foreground.setComponents(nx, 0, nz, -center + flight.h / 2 + 18);
+        deck.setComponents(nx, 0, nz, -center - flight.h / 2);
+      } else {
+        const forward = nx * x + nz * z;
+        foreground.setComponents(nx, 0, nz, 18 - forward);
+        const progress = (y - levels[level].elevation) / levels[level].rise;
+        deck.setComponents(nx, 0, nz, -forward - 206 + 224 * progress);
+      }
     }
     caps?.update(level, foreground, deck);
     if (level === active) return;

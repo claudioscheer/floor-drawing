@@ -434,6 +434,18 @@ try {
     .getByText("Upstairs", { exact: true })
     .waitFor();
   await page.keyboard.up("a");
+  // The same middle treads should remain in frame at either end.
+  const bounds = await canvas.boundingBox();
+  const treadView = () =>
+    page.screenshot({
+      clip: {
+        x: Math.floor(bounds.x + bounds.width / 2 - 25),
+        y: Math.floor(bounds.y + bounds.height / 2),
+        width: 50,
+        height: 80,
+      },
+    });
+  const upstairsTreads = await treadView();
   await page.getByTitle("Backward", { exact: true }).hover();
   await page.mouse.down();
   await page
@@ -441,7 +453,24 @@ try {
     .getByText("Downstairs", { exact: true })
     .waitFor();
   await page.mouse.up();
+  assert.ok(
+    upstairsTreads.equals(await treadView()),
+    "staircase moved out of frame",
+  );
   assert.deepEqual(await read(), levels);
+  // A legacy room leaves just 30 cm between the first tread and the wall.
+  // One short step from the lower landing must let us climb back up.
+  levels[0].rooms[0].h = 560;
+  await loadLevels();
+  await button("Walk");
+  await button("Stairs → Upstairs");
+  await floorButton.getByText("Upstairs", { exact: true }).waitFor();
+  await button("Stairs → Downstairs");
+  await floorButton.getByText("Downstairs", { exact: true }).waitFor();
+  await page.keyboard.press("w");
+  await floorButton.getByText("Upstairs", { exact: true }).waitFor();
+  assert.deepEqual(await read(), levels);
+  levels[0].rooms[0].h = 600;
   levels[0].openings.push({
     id: "swing",
     x: 0,

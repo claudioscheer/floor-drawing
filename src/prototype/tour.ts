@@ -45,6 +45,7 @@ export function tour(
     distance: number,
     facing: number,
     outside = false,
+    flight?: Item & { base: number; rise: number },
   ) {
     const hero = render.figure;
     if (!hero) return;
@@ -52,7 +53,21 @@ export function tour(
     hero.root.position.set(x, height, y);
     hero.root.rotation.y = facing;
     hero.pose(phase, distance > 0);
-    render.follow(floor, heading, outside);
+    render.follow(floor, heading, outside, flight);
+    if (flight) {
+      // Frame both landings from the low end for either direction of travel.
+      const span = Math.hypot(flight.h + 60, flight.rise + 178);
+      const angle = 0.94;
+      const distance = Math.max(zoom, span * 0.95, flight.w / camera.aspect);
+      const radius = distance * Math.cos(angle);
+      camera.position.set(
+        flight.x + Math.sin(heading) * radius,
+        flight.base + flight.rise / 2 + 86 + distance * Math.sin(angle),
+        flight.y + Math.cos(heading) * radius,
+      );
+      camera.rotation.set(-angle, heading, 0, "YXZ");
+      return;
+    }
     const angle = outside ? clamp(0.3 - pitch, 0.07, 1.35) : tilt;
     const radius = zoom * Math.cos(angle);
     camera.position.set(
@@ -97,19 +112,11 @@ export function tour(
     cancelAnimationFrame(walking);
     walking = 0;
   }
-  function enter(story: Story, entry?: Item, inCar = false) {
-    const view =
-      inCar && entry
-        ? {
-            x: entry.x,
-            y: entry.y,
-            yaw: Math.PI - (entry.angle * Math.PI) / 180,
-          }
-        : walkView(
-            story.floor,
-            entry,
-            !current || story.elevation > current.elevation,
-          );
+  function enter(
+    story: Story,
+    view = walkView(story.floor),
+    holdStairs = false,
+  ) {
     current = story;
     canMove = walkingSpace(story.floor, story.elevation > 0);
     exterior = false;
@@ -119,7 +126,12 @@ export function tour(
     yaw = view.yaw;
     pitch = -0.25;
     platform(story.elevation);
-    paint();
+    if (holdStairs && thirdPerson && render.figure) {
+      // Keep both ends in view while stationary. The next movement or
+      // camera input resumes ordinary follow mode from this exact point.
+      render.figure.pose(phase, false);
+      draw();
+    } else paint();
   }
   function ride(i: Item, destination: Floor) {
     const target = levels.find((l) => l.floor === destination);
@@ -142,9 +154,13 @@ export function tour(
     stop();
     prompt();
     const stairs = i.kind === "Stairs";
-    const landing = stairs
-      ? walkView(target.floor, i, target.elevation > from)
+    const lower = target.elevation < from ? target : current;
+    const flight = stairs
+      ? { ...i, base: lower.elevation, rise: Math.abs(target.elevation - from) }
       : undefined;
+    const arrival = inCar
+      ? { x: i.x, y: i.y, yaw: Math.PI - (i.angle * Math.PI) / 180 }
+      : walkView(target.floor, i, target.elevation > from);
     let previousT = 0;
     function animate(now: number) {
       if (!target) return;
@@ -156,23 +172,24 @@ export function tour(
         target.elevation,
         stairs ? Math.min(1, progress / 0.9) : progress,
       );
-      if (
-        landing &&
-        progress > 0.9 &&
-        Math.hypot(landing.x - view.x, landing.y - view.y) <= 31
-      ) {
+      if (stairs && progress > 0.9) {
         const exit = (progress - 0.9) * 10;
-        view.x += (landing.x - view.x) * exit;
-        view.y += (landing.y - view.y) * exit;
-        const angle = landing.yaw - view.yaw;
-        view.yaw += Math.atan2(Math.sin(angle), Math.cos(angle)) * exit;
+        view.x += (arrival.x - view.x) * exit;
+        view.y += (arrival.y - view.y) * exit;
+        if (!thirdPerson) {
+          const angle = arrival.yaw - view.yaw;
+          view.yaw += Math.atan2(Math.sin(angle), Math.cos(angle)) * exit;
+        }
       }
       const height = view.height - 157;
       if (!stairs) platform(height, i.id);
       if (thirdPerson) {
-        const story =
-          descending.find((l) => l.elevation <= height) ?? levels[0];
-        const heading = stairs ? view.yaw : view.yaw - Math.PI;
+        const story = flight
+          ? lower
+          : (descending.find((l) => l.elevation <= height) ?? levels[0]);
+        const heading = flight
+          ? (-flight.angle * Math.PI) / 180
+          : view.yaw - Math.PI;
         chase(
           story.floor,
           view.x,
@@ -181,6 +198,8 @@ export function tour(
           heading,
           stairs ? (progress - previousT) * i.h : 0,
           view.yaw,
+          false,
+          flight,
         );
         previousT = progress;
       } else {
@@ -192,7 +211,7 @@ export function tour(
       if (t < 1) animation = requestAnimationFrame(animate);
       else {
         animation = 0;
-        enter(target, i, inCar);
+        enter(target, arrival, stairs);
         travel?.(target.floor);
       }
     }
