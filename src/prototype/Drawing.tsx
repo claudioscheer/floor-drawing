@@ -1,3 +1,4 @@
+import { obstructed } from "./connections";
 import { footprint, intersects } from "./placement";
 import { useLanguage } from "./language";
 import { catalog } from "./plan";
@@ -248,7 +249,7 @@ export function Drawing({
   selected?: string;
   children?: ReactNode;
 }) {
-  const { label, number } = useLanguage();
+  const { label, number, t } = useLanguage();
   const b = bounds(floor);
   const active = (r: Item | Room | Opening) => r.id === selected;
   return (
@@ -288,6 +289,32 @@ export function Drawing({
             }
           >
             <SymbolView i={i} />
+            {mode !== "Presentation" &&
+              i.kind === "Stairs" &&
+              obstructed([floor], i) && (
+                <g
+                  data-clearance-warning=""
+                  transform={`translate(${i.w / 2 - 16} ${16 - i.h / 2}) rotate(${-i.angle})`}
+                >
+                  <title>
+                    {t(
+                      "Keep stairs clear of doors and furniture. Leave 30 cm on each side and 60 cm at both ends.",
+                    )}
+                  </title>
+                  <circle
+                    r={14}
+                    fill="#a93b15"
+                    stroke="white"
+                    strokeWidth={2}
+                  />
+                  <path
+                    d="M0 -7V1 M0 7v-0.2"
+                    stroke="white"
+                    strokeWidth={4}
+                    strokeLinecap="round"
+                  />
+                </g>
+              )}
             {active(i) && (
               <rect
                 className="highlight"

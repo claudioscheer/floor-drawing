@@ -1,7 +1,7 @@
 import type { EditPreview, Floor, Selection } from "@fp/types";
 import { openingAt } from "./plan";
 import { invalidPosition, placeItems } from "./placement";
-import { connect, connectionRequest } from "./connections";
+import { blocksStairs, connect, connectionRequest } from "./connections";
 import { dimensions, translate } from "./edits";
 
 import {
@@ -219,7 +219,10 @@ function decode(
           )
             continue;
           const next = { ...f, openings: [...f.openings, hole] };
-          if (!dimensions(next, hole, { w: width }).error)
+          if (
+            !blocksStairs(f, next) &&
+            !dimensions(next, hole, { w: width }).error
+          )
             return {
               edit: proposal(next),
               action: "Add",

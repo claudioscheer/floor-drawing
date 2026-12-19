@@ -1,4 +1,4 @@
-import type { Floor, Item } from "@fp/types";
+import type { Floor, Item, Room } from "@fp/types";
 import { footprint, inside, intersects } from "./placement";
 
 /** Pick a standing position in plan cm and a Three.js yaw in radians.
@@ -8,7 +8,35 @@ export function walkView(floor: Floor, entry?: Item, up = true) {
   const room = entry
     ? floor.rooms.find((r) => inside(r, footprint(entry)))
     : floor.rooms[0];
-  if (!room) return { x: entry?.x ?? 0, y: entry?.y ?? 0, yaw: 0 };
+  for (const candidate of [room, ...floor.rooms.filter((r) => r !== room)]) {
+    if (!candidate) continue;
+    const result = roomView(
+      floor,
+      candidate,
+      candidate === room ? entry : undefined,
+      up,
+    );
+    if (result) return result;
+  }
+  // On a bare plan start looking at the objects, clear of their footprints.
+  const shapes = [...floor.rooms, ...floor.items.map(footprint)];
+  if (!shapes.length) return { x: 0, y: 0, yaw: 0 };
+  return {
+    x:
+      (Math.min(...shapes.map((b) => b.x)) +
+        Math.max(...shapes.map((b) => b.x + b.w))) /
+      2,
+    y: Math.max(...shapes.map((b) => b.y + b.h)) + 100,
+    yaw: 0,
+  };
+}
+
+function roomView(
+  floor: Floor,
+  room: Room,
+  entry: Item | undefined,
+  up: boolean,
+) {
   const angle = ((entry?.angle ?? 0) * Math.PI) / 180;
   const offset = entry
     ? (entry.h / 2 + 35) * (entry.kind === "Stairs" && up ? -1 : 1)
@@ -33,7 +61,10 @@ export function walkView(floor: Floor, entry?: Item, up = true) {
   const center = { x: room.x + room.w / 2, y: room.y + room.h / 2 };
   const consider = (x: number, y: number) => {
     const feet = { x: x - 20, y: y - 20, w: 40, h: 40 };
-    if (!inside(room, feet) || obstacles.some((o) => intersects(o.box, feet)))
+    if (
+      !inside(room, { x: x - 27, y: y - 27, w: 54, h: 54 }) ||
+      obstacles.some((o) => intersects(o.box, feet))
+    )
       return;
     const distance = Math.hypot(x - start.x, y - start.y);
     // Sample the whole field of view so a narrow gap or a nearby wall
@@ -70,5 +101,5 @@ export function walkView(floor: Floor, entry?: Item, up = true) {
   for (let x = room.x + 30; x <= room.x + room.w - 30; x += step)
     for (let y = room.y + 30; y <= room.y + room.h - 30; y += step)
       consider(x, y);
-  return view;
+  return Number.isFinite(best) ? view : undefined;
 }

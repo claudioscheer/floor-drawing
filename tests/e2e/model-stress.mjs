@@ -117,16 +117,25 @@ try {
   let before = await read();
   const input = page.getByLabel("Describe a change");
   const unrestricted = walkthrough.filter((row) => row[2]?.items);
+  // Confirm that identical stair requests succeed on two clear floors and
+  // fail for lack of landings in an already furnished house.
+  const stairs = walkthrough.filter((row) => row[2]?.link === "Stairs");
   const furnished = [
-    ...walkthrough.filter((row) => !row[2]?.items),
+    ...walkthrough.filter((row) => !row[2]?.items && row[2]?.link !== "Stairs"),
+    ["none", "Add stairs", { noLanding: true }],
     ...probes,
     ...extra,
   ];
   for (const [index, [selection, q, expected]] of [
     ...unrestricted,
+    ...stairs,
     ...furnished,
   ].entries()) {
     if (index === unrestricted.length) {
+      await page.getByTitle("Add floor", { exact: true }).click();
+      before = await read();
+    }
+    if (index === unrestricted.length + stairs.length) {
       await page.getByTitle("Back to projects").click();
       await button("Open Willow House");
       before = await read();
@@ -153,7 +162,13 @@ try {
     const row = { selection, q, expected, ...result, ms: Date.now() - start };
     assert.deepEqual(await read(), before, "request wrote before Apply");
     if (result.notice?.includes("unavailable")) throw Error(result.notice);
-    if (expected?.obstruction) {
+    if (expected?.noLanding) {
+      assert.equal(result.preview, undefined);
+      assert.equal(result.notice, "No clear space across these floors.");
+      assert.equal(JSON.parse(result.raw).intent, "connect");
+
+      row.status = "blocked";
+    } else if (expected?.obstruction) {
       assert.match(
         result.notice ?? "",
         /cross a wall|not enough free space/,

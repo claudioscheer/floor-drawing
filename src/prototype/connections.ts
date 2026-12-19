@@ -1,6 +1,6 @@
-import type { Floor, Item, Room, Point } from "@fp/types";
+import type { Floor, Item, Room, Point, Opening } from "@fp/types";
 import { item } from "./plan";
-import { footprint, inside, intersects } from "./placement";
+import { flightSpace, footprint, inside, intersects } from "./placement";
 
 /** True for shared vertical circulation elements, including legacy stairs. */
 export function connector(i: Item) {
@@ -15,20 +15,84 @@ function span(floors: Floor[], i: Item) {
     floors.indexOf(stops[stops.length - 1]) + 1,
   );
 }
-function canPlace(f: Floor, i: Item) {
-  const box = footprint(i);
-  return (
-    (!f.rooms.length || f.rooms.some((r) => inside(r, box))) &&
-    !f.items.some(
-      (b) =>
-        b.id !== i.id && b.kind !== "Rug" && intersects(footprint(b), box, 5),
-    ) &&
-    !f.openings.some(
-      (o) =>
-        o.kind === "door" &&
-        intersects(box, { x: o.x - o.w / 2, y: o.y - o.w / 2, w: o.w, h: o.w }),
+// The symbol pivots from its negative local X end. Reserve the full swing
+// on the side shown in the drawing and a body-width approach on the other.
+function doorway(o: Opening) {
+  const depth = o.w + 45;
+  return o.vertical
+    ? { x: o.x - (o.flip ? 45 : o.w), y: o.y - o.w / 2, w: depth, h: o.w }
+    : { x: o.x - o.w / 2, y: o.y - (o.flip ? o.w : 45), w: o.w, h: depth };
+}
+
+function conflicts(f: Floor, i: Item) {
+  const stairs = i.kind === "Stairs";
+  const body = footprint(i);
+  const space = stairs ? flightSpace(i) : body;
+  const needs = stairs ? footprint({ ...i, w: i.w + 60 }) : body;
+  const issues: string[] = [];
+  if (
+    f.rooms.length &&
+    !f.rooms.some((r) => inside(r, needs) && inside(r, space))
+  )
+    issues.push("wall");
+  for (const other of f.items) {
+    if (other.id === i.id || other.kind === "Rug") continue;
+    if (
+      intersects(
+        space,
+        other.kind === "Stairs" ? flightSpace(other) : footprint(other),
+        5,
+      )
     )
+      issues.push("item:" + other.id);
+  }
+  for (const o of f.openings) {
+    if (o.kind === "door" && intersects(space, doorway(o), 4))
+      issues.push("door:" + o.id);
+  }
+  return issues;
+}
+function canPlace(f: Floor, i: Item) {
+  return !conflicts(f, i).length;
+}
+
+/** Find conflicts on either landing, including plans created before clearance checks. */
+export function obstructed(floors: Floor[], i: Item) {
+  return floors.some(
+    (f) => f.items.some((j) => j.id === i.id) && !canPlace(f, i),
   );
+}
+
+/** Keep old plans editable, but never introduce a new stair obstruction. */
+export function blocksStairs(before: Floor, after: Floor) {
+  return after.items.some((i) => {
+    if (i.kind !== "Stairs") return false;
+    const problems = conflicts(after, i);
+    if (!problems.length) return false;
+    const old = before.items.find((j) => j.id === i.id);
+    if (
+      !old ||
+      old.x !== i.x ||
+      old.y !== i.y ||
+      old.angle !== i.angle ||
+      old.w !== i.w ||
+      old.h !== i.h
+    )
+      return true;
+    const existing = conflicts(before, old);
+    return problems.some(
+      (key) =>
+        !existing.includes(key) ||
+        (key.startsWith("door:") &&
+          after.openings.some(
+            (o) => "door:" + o.id === key && !before.openings.includes(o),
+          )) ||
+        (key.startsWith("item:") &&
+          after.items.some(
+            (b) => "item:" + b.id === key && !before.items.includes(b),
+          )),
+    );
+  });
 }
 /** Find a shared footprint, in cm, on every affected floor. */
 export function connect(
@@ -38,6 +102,7 @@ export function connect(
   center: Point,
   selected?: Room,
   requested?: string[],
+  existing?: Item,
 ) {
   const index = floors.indexOf(f);
   const pair =
@@ -46,7 +111,7 @@ export function connect(
       : floors.slice(index, index + 2);
   const stops =
     requested ?? (kind === "Stairs" ? pair : floors).map((g) => g.id);
-  const i = { ...item(kind, 0, 0), stops };
+  const i = { ...(existing ?? item(kind, 0, 0)), stops };
   const levels = span(floors, i);
   if (
     !levels.includes(f) ||
@@ -70,7 +135,12 @@ export function connect(
           i.x = Math.round(x);
           i.y = Math.round(y);
           if (levels.every((level) => canPlace(level, i)))
-            return { ...f, items: [...f.items, i] };
+            return {
+              ...f,
+              items: existing
+                ? f.items.map((b) => (b.id === existing.id ? i : b))
+                : [...f.items, i],
+            };
         }
       }
     }
@@ -82,6 +152,7 @@ export function connect(
  */
 export function linkedFloors(floors: Floor[], next: Floor, add = false) {
   const old = floors.find((f) => f.id === next.id);
+  if (old && blocksStairs(old, next)) return;
   let result = add
     ? [...floors, next]
     : floors.map((f) => (f === old ? next : f));

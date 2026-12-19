@@ -1,5 +1,5 @@
-import { connect, connector, linkedFloors } from "./connections";
-import { placeItems } from "./placement";
+import { connect, connector, linkedFloors, obstructed } from "./connections";
+import { placeItems, footprint, inside } from "./placement";
 import { lazy, Suspense, useState, useRef, type PointerEvent } from "react";
 import {
   ArrowLeft,
@@ -128,9 +128,14 @@ export function Editor({ p }: { p: Project }) {
     select();
     C(frame(next));
   }
+  function clearanceMessage(next: Floor) {
+    return next.items.some((i) => i.kind === "Stairs")
+      ? "Keep stairs clear of doors and furniture. Leave 30 cm on each side and 60 cm at both ends."
+      : "No clear space across these floors.";
+  }
   function edit(next: Floor, add = false) {
     const ok = commit(next, add);
-    if (!ok) N("No clear space across these floors.");
+    if (!ok) N(clearanceMessage(next));
     return ok;
   }
   function addFloor(copy: boolean, layout = false) {
@@ -240,8 +245,7 @@ export function Editor({ p }: { p: Project }) {
         N("Choose a wall with enough free space.");
         return;
       }
-      edit({ ...f, openings: [...f.openings, o] });
-      select(o.id);
+      if (edit({ ...f, openings: [...f.openings, o] })) select(o.id);
       return;
     }
     let kind = tool;
@@ -284,8 +288,7 @@ export function Editor({ p }: { p: Project }) {
         N("That room overlaps another. Start at a shared edge.");
         return;
       }
-      edit({ ...f, rooms: [...f.rooms, r] });
-      select(r.id);
+      if (edit({ ...f, rooms: [...f.rooms, r] })) select(r.id);
     } else if (a.x !== drag.start.x || a.y !== drag.start.y) {
       if (drag.kind === "item") edit(move(drag.start, a));
       if (drag.kind === "hole" && hole) {
@@ -314,6 +317,10 @@ export function Editor({ p }: { p: Project }) {
     const { next, error, affected, strips } = result;
     N(error);
     if (error) return;
+    if (!linkedFloors(p.floors, next, next.id !== f.id)) {
+      N(clearanceMessage(next));
+      return;
+    }
     if (affected.length || summary) {
       const messages = affected.map(
         (b) =>
@@ -439,13 +446,6 @@ export function Editor({ p }: { p: Project }) {
         newFloor ? 0 : f.items.length,
       );
       const link = added.find(connector);
-      if (
-        (link || (obj && connector(obj))) &&
-        !linkedFloors(p.floors, outcome.edit.next, newFloor)
-      ) {
-        N("No clear space across these floors.");
-        return;
-      }
       const addedRoom =
         outcome.edit.next.id === f.id &&
         outcome.edit.next.rooms.length > f.rooms.length
@@ -528,8 +528,7 @@ export function Editor({ p }: { p: Project }) {
               o.x <= r.x + r.w,
         ),
       );
-    edit(next);
-    select();
+    if (edit(next)) select();
   }
   const blank = !proposal && !f.rooms.length && !f.items.length;
   const display =
@@ -902,6 +901,52 @@ export function Editor({ p }: { p: Project }) {
                           : "Connected floors",
                       )}
                     </strong>
+                    {obj.kind === "Stairs" && obstructed(p.floors, obj) && (
+                      <div className="clearance" role="alert">
+                        {t(clearanceMessage(f))}
+                        <button
+                          onClick={() => {
+                            const next = connect(
+                              p.floors,
+                              f,
+                              obj.kind,
+                              obj,
+                              undefined,
+                              obj.stops,
+                              obj,
+                            );
+                            const moved = next?.items.find(
+                              (i) => i.id === obj.id,
+                            );
+                            if (!next || !moved)
+                              return N("No clear space across these floors.");
+                            const destinations = p.floors
+                              .filter((g) => moved.stops?.includes(g.id))
+                              .map((g) => {
+                                const room = g.rooms.find((r) =>
+                                  inside(r, footprint(moved)),
+                                );
+                                return (
+                                  label(g.name) +
+                                  (room
+                                    ? " (" +
+                                      (room.literalName
+                                        ? room.name
+                                        : label(room.name)) +
+                                      ")"
+                                    : "")
+                                );
+                              });
+                            accept(
+                              { next, error: "", strips: [], affected: [] },
+                              [t("Move stairs"), ...destinations].join(" · "),
+                            );
+                          }}
+                        >
+                          {t("Find clear space")}
+                        </button>
+                      </div>
+                    )}
                     {p.floors.length === 1 && (
                       <small>{t("Add another floor to connect.")}</small>
                     )}

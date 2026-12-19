@@ -128,6 +128,23 @@ const words: Record<string, [string, string]> = {
   Toilet: ["Vaso sanitário", "Inodoro"],
   "TV unit": ["Rack de TV", "Mueble de TV"],
   Desk: ["Escrivaninha", "Escritorio"],
+  "Keep stairs clear of doors and furniture. Leave 30 cm on each side and 60 cm at both ends.":
+    [
+      "Afaste a escada de portas e móveis. Deixe 30 cm de cada lado e 60 cm nas duas extremidades.",
+      "Aleja la escalera de puertas y muebles. Deja 30 cm a cada lado y 60 cm en ambos extremos.",
+    ],
+  "Find clear space": ["Buscar espaço livre", "Buscar espacio libre"],
+  "Move stairs": ["Mover a escada", "Mover la escalera"],
+  "First person": ["Primeira pessoa", "Primera persona"],
+  "Third person": ["Terceira pessoa", "Tercera persona"],
+  "Drag to turn · WASD to walk · Q / E to turn": [
+    "Arraste para virar · WASD para andar · Q / E para virar",
+    "Arrastra para girar · WASD para caminar · Q / E para girar",
+  ],
+  "Drag to turn · Hold arrows to walk": [
+    "Arraste para virar · Segure as setas para andar",
+    "Arrastra para girar · Mantén las flechas para caminar",
+  ],
   "Go inside": ["Entrar", "Entrar"],
   "Go outside": ["Sair", "Salir"],
   Building: ["Edifício", "Edificio"],

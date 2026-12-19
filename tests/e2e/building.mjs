@@ -395,15 +395,34 @@ try {
       },
     ],
   }));
-  await page.evaluate((levels) => {
-    const key = "forma.prototype.v1";
-    const projects = JSON.parse(localStorage.getItem(key));
-    projects.find((p) => location.pathname.endsWith(p.id)).floors = levels;
-    localStorage.setItem(key, JSON.stringify(projects));
-  }, levels);
-  await page.reload();
+  async function loadLevels() {
+    await page.evaluate((levels) => {
+      const key = "forma.prototype.v1";
+      const projects = JSON.parse(localStorage.getItem(key));
+      projects.find((p) => location.pathname.endsWith(p.id)).floors = levels;
+      localStorage.setItem(key, JSON.stringify(projects));
+    }, levels);
+    await page.reload();
+  }
+  await loadLevels();
   await button("Walk");
   await canvas.waitFor();
+  const follow = await canvas.screenshot();
+  await title("First person");
+  assert.equal(
+    await page.getByTitle("First person").getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.ok(!follow.equals(await canvas.screenshot()));
+  await title("Third person");
+  assert.equal(
+    await page.getByTitle("Third person").getAttribute("aria-pressed"),
+    "true",
+  );
+  await canvas.hover();
+  await page.mouse.wheel(0, -220);
+  await page.waitForTimeout(150);
+  assert.ok(!follow.equals(await canvas.screenshot()));
   await page.keyboard.down("a");
   await page
     .locator(".floors")
@@ -418,6 +437,34 @@ try {
     .getByText("Downstairs", { exact: true })
     .waitFor();
   await page.mouse.up();
+  assert.deepEqual(await read(), levels);
+  levels[0].openings.push({
+    id: "swing",
+    x: 0,
+    y: 420,
+    vertical: true,
+    flip: true,
+    w: 90,
+    kind: "door",
+  });
+  await loadLevels();
+  await page.locator("[data-clearance-warning]").waitFor();
+  await page.locator("svg.plan [data-item=Stairs]").click();
+  await button("Find clear space");
+  await page
+    .locator(".proposal")
+    .getByText(/Downstairs .*Upstairs/)
+    .waitFor();
+  assert.deepEqual(await read(), levels);
+  await button("Cancel");
+  assert.deepEqual(await read(), levels);
+  await button("Find clear space");
+  await button("Apply");
+  const fixed = await read();
+  assert.notDeepEqual(fixed[0].items[0], stairs);
+  assert.deepEqual(fixed[0].items[0], fixed[1].items[0]);
+  assert.equal(await page.locator("[data-clearance-warning]").count(), 0);
+  await title("Undo");
   assert.deepEqual(await read(), levels);
   assert.deepEqual(errors, []);
   assert.deepEqual(

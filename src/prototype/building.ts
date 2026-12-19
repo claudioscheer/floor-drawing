@@ -1,5 +1,5 @@
 import type { Floor, Story, Item, Point, BuildingView } from "@fp/types";
-import { bounds } from "./plan";
+import { bounds, walls } from "./plan";
 import { pieces } from "./pieces";
 
 /** Align floor surfaces in shared plan coordinates, using the tallest room
@@ -95,60 +95,121 @@ export function rideView(i: Item, from: number, to: number, t: number) {
   };
 }
 
-/** Test one short walking stride against room edges. Shared walls can only
- * be crossed at doorways. Keep people on the slab of upper stories.
+/** Build a walking collision test once per floor. Each obstacle is padded
+ * for a 40 cm wide walker. Test the entire stride in obstacle coordinates
+ * so even a long step cannot skip a thin wall or rotated piece of furniture.
  */
+export function walkingSpace(f: Floor, aboveGround: boolean) {
+  const barriers: ((from: Point, to: Point) => boolean)[] = [];
+  function block(x: number, y: number, w: number, h: number, angle = 0) {
+    const a = (angle * Math.PI) / 180,
+      c = Math.cos(a),
+      s = Math.sin(a);
+    const halfW = w / 2 + 20,
+      halfH = h / 2 + 20;
+    barriers.push((from, to) => {
+      const u = (from.x - x) * c + (from.y - y) * s,
+        v = (from.y - y) * c - (from.x - x) * s;
+      const dx = (to.x - from.x) * c + (to.y - from.y) * s,
+        dy = (to.y - from.y) * c - (to.x - from.x) * s;
+      if (Math.abs(u) < halfW && Math.abs(v) < halfH) {
+        // A legacy plan can put the initial position inside the margin.
+        // Only allow an outward step through the nearest face.
+        return halfW - Math.abs(u) < halfH - Math.abs(v)
+          ? u * dx <= 0
+          : v * dy <= 0;
+      }
+      let start = 0,
+        end = 1;
+      function clip(origin: number, delta: number, extent: number) {
+        if (Math.abs(delta) < 1e-9) return Math.abs(origin) < extent;
+        const lo = (-extent - origin) / delta,
+          hi = (extent - origin) / delta;
+        start = Math.max(start, Math.min(lo, hi));
+        end = Math.min(end, Math.max(lo, hi));
+        return start < end;
+      }
+      return clip(u, dx, halfW) && clip(v, dy, halfH);
+    });
+  }
+  const roomAt = (p: Point) =>
+    f.rooms.some(
+      (r) => p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h,
+    );
+  for (const { vertical, line, a, b } of walls(f)) {
+    const along = (p: Point) => (vertical ? p.y : p.x);
+    const doors = f.openings
+      .filter(
+        (o) =>
+          o.kind === "door" &&
+          o.vertical === vertical &&
+          (vertical ? o.x : o.y) === line &&
+          along(o) >= a &&
+          along(o) <= b,
+      )
+      .sort((p, q) => along(p) - along(q));
+    let cursor = a;
+    function solid(end: number) {
+      if (end <= cursor) return;
+      const mid = (cursor + end) / 2;
+      if (vertical) block(line, mid, 14, end - cursor);
+      else block(mid, line, end - cursor, 14);
+    }
+    for (const door of doors) {
+      if (
+        aboveGround &&
+        [-1, 1].some(
+          (d) =>
+            !roomAt({
+              x: door.x + (vertical ? d : 0),
+              y: door.y + (vertical ? 0 : d),
+            }),
+        )
+      )
+        continue;
+      solid(along(door) - door.w / 2 + 4);
+      cursor = along(door) + door.w / 2 - 4;
+    }
+    solid(b);
+  }
+  for (const i of f.items) {
+    if (i.kind === "Rug") continue;
+    const a = (i.angle * Math.PI) / 180;
+    const part = (u: number, v: number, w: number, h: number) =>
+      block(
+        i.x + u * Math.cos(a) - v * Math.sin(a),
+        i.y + u * Math.sin(a) + v * Math.cos(a),
+        w,
+        h,
+        i.angle,
+      );
+    if (i.kind === "Elevator" && i.stops?.includes(f.id)) {
+      part(0, 4 - i.h / 2, i.w, 8);
+      for (const side of [-1, 1]) {
+        part(side * (i.w / 2 - 4), 0, 8, i.h);
+        part(side * i.w * 0.4, i.h / 2 - 4, i.w * 0.2, 8);
+      }
+    } else if (
+      i.kind === "Stairs" &&
+      i.stops?.length === 2 &&
+      i.stops.includes(f.id)
+    ) {
+      // Leave the entry end open so a stride onto the tread starts travel.
+      const sign = i.stops[0] === f.id ? 1 : -1;
+      part(0, -sign * i.h * 0.16, i.w, i.h * 0.68);
+    } else part(0, 0, i.w, i.h);
+  }
+  return (from: Point, to: Point) =>
+    !(aboveGround && f.rooms.length && !roomAt(to)) &&
+    !barriers.some((hit) => hit(from, to));
+}
+
+/** Check one stride in plan cm against walls, doors and solid furniture. */
 export function canStep(
   f: Floor,
   from: Point,
   to: Point,
   aboveGround: boolean,
 ) {
-  if (!f.rooms.length) return true;
-  const at = (p: Point) =>
-    f.rooms.find(
-      (r) => p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h,
-    );
-  const a = at(from),
-    b = at(to);
-  if (a === b) {
-    // Keep the camera out of the wall thickness, even when a stride stops
-    // just short of crossing a room boundary. Leave openings traversable.
-    for (const r of f.rooms) {
-      for (const vertical of [true, false]) {
-        const cross = vertical ? to.y : to.x;
-        const low = vertical ? r.y : r.x;
-        if (cross < low || cross > low + (vertical ? r.h : r.w)) continue;
-        const start = vertical ? r.x : r.y;
-        for (const line of [start, start + (vertical ? r.w : r.h)]) {
-          const before = Math.abs((vertical ? from.x : from.y) - line);
-          const after = Math.abs((vertical ? to.x : to.y) - line);
-          if (after >= 16 || after >= before) continue;
-          if (
-            !f.openings.some(
-              (o) =>
-                o.vertical === vertical &&
-                o.kind === "door" &&
-                (vertical ? o.x : o.y) === line &&
-                Math.abs(cross - (vertical ? o.y : o.x)) < o.w / 2 - 6,
-            )
-          )
-            return false;
-        }
-      }
-    }
-    return true;
-  }
-  if (aboveGround && !b) return false;
-  return f.openings.some((o) => {
-    if (o.kind !== "door") return false;
-    const line = o.vertical ? o.x : o.y;
-    const start = (o.vertical ? from.x : from.y) - line;
-    const end = (o.vertical ? to.x : to.y) - line;
-    return (
-      start * end <= 0 &&
-      start !== end &&
-      Math.abs(o.vertical ? to.y - o.y : to.x - o.x) < o.w / 2 - 6
-    );
-  });
+  return walkingSpace(f, aboveGround)(from, to);
 }

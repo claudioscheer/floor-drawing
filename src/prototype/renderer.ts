@@ -3,6 +3,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { BuildingView, Floor, Piece } from "@fp/types";
+import { walker } from "./walker";
+import { pieces } from "./pieces";
 import { building } from "./building";
 
 function geometry(p: Piece) {
@@ -39,6 +41,12 @@ export function renderBuilding(
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(walk ? 68 : 33, 1, 1, 30000);
   scene.background = new T.Color(walk ? "#dbeced" : "#eeeae2");
+  // Switch between the enclosed building and the active floor cutaway
+  // without replacing the camera, WebGL context or the walker.
+  const enclosed = new T.Group(),
+    cutaway = new T.Group();
+  scene.add(enclosed, cutaway);
+  const figure = walk ? walker() : undefined;
   const levels = building(floors, view);
   const platforms = new Map<
     string,
@@ -52,7 +60,12 @@ export function renderBuilding(
     depthWrite: false,
     roughness: 0.12,
   });
-  function batch(pieces: Piece[], material: T.Material, elevation: number) {
+  function batch(
+    pieces: Piece[],
+    material: T.Material,
+    elevation: number,
+    parent = enclosed,
+  ) {
     if (!pieces.length) return;
     const source = pieces.map(geometry);
     const geo = mergeGeometries(source);
@@ -60,7 +73,7 @@ export function renderBuilding(
     const mesh = new T.Mesh(geo, material);
     mesh.position.y = elevation;
     mesh.castShadow = mesh.receiveShadow = material === solid;
-    scene.add(mesh);
+    parent.add(mesh);
     return mesh;
   }
   for (const { parts, elevation, floor } of levels) {
@@ -133,6 +146,20 @@ export function renderBuilding(
     scene.add(ground);
   }
   node.appendChild(renderer.domElement);
+  if (figure) scene.add(figure.root);
+  let active: Floor | undefined;
+  function follow(floor: Floor | undefined, elevation = 0) {
+    if (!figure || floor === active) return;
+    active = floor;
+    figure.root.visible = !!floor;
+    enclosed.visible = !floor;
+    cutaway.visible = !!floor;
+    for (const obj of cutaway.children)
+      if (obj instanceof T.Mesh) obj.geometry.dispose();
+    cutaway.clear();
+    if (floor) batch(pieces(floor, false), solid, elevation, cutaway);
+    renderer.shadowMap.needsUpdate = true;
+  }
   const controls = walk
     ? undefined
     : new OrbitControls(camera, renderer.domElement);
@@ -182,6 +209,8 @@ export function renderBuilding(
   observer.observe(node);
   controls?.addEventListener("change", draw);
   return {
+    follow,
+    figure,
     canvas: renderer.domElement,
     camera,
     levels,

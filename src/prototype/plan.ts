@@ -209,7 +209,7 @@ export function samples(): Project[] {
             finish: c === "W" ? "#c2c8c4" : cover === 1 ? "#cea77e" : "#e1c39d",
           });
           if (!j) hole("window", m, 0, false, w - 110);
-          else if (rows[0][i]) hole("door", w - 71, 0);
+          else if (rows[0][i]) hole("door", c === "S" ? 115 : w - 71, 0);
           if (i && row[i - 1] !== " ") hole("door", 0, h - 72, true);
           if (!i) hole("window", 0, 145, true, 165);
           if (i === row.length - 1) hole("window", w, 150, true, 165);
@@ -252,10 +252,13 @@ export function samples(): Project[] {
             add("Toilet", w - 53, 229, 90);
             add("Plant", 52, h - 53);
           } else {
-            add("Stairs", w - 75, h / 2);
+            f.items.push({
+              ...item("Stairs", x + w - 90, y + h / 2),
+              h: h - 130,
+            });
             add("Plant", 58, h - 55);
-            add("Desk", 115, 60);
-            add("Chair", 115, 125, 180);
+            add("Desk", 100, 160);
+            add("Chair", 100, 232, 180);
           }
         }
         x += w;

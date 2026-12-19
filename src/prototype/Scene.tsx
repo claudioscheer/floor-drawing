@@ -11,6 +11,8 @@ import {
   Scan,
   ArrowUpDown,
   Footprints,
+  PersonStanding,
+  Eye,
   DoorOpen,
 } from "lucide-react";
 import type { Floor, BuildingView } from "@fp/types";
@@ -44,6 +46,7 @@ export default function Scene({
   travel: (to: Floor) => void;
 }) {
   const { t, label } = useLanguage();
+  const [follow, setFollow] = useState(true);
   const [outside, setOutside] = useState(false);
   const [error, setError] = useState(false);
   const walk = view === "Walk";
@@ -81,7 +84,8 @@ export default function Scene({
   // External floor changes (menu, undo, redo) update the existing camera.
   useLayoutEffect(() => {
     controls.current?.sync(floor, travel);
-  }, [floor, travel, view]);
+    controls.current?.follow(follow);
+  }, [floor, travel, view, follow]);
   return (
     <div ref={attach} className="scene">
       {!walk && !error && (
@@ -113,6 +117,24 @@ export default function Scene({
       )}
       {walk && !error && (
         <>
+          {!outside && (
+            <div className="float walkView" role="group" aria-label={t("Walk")}>
+              <button
+                aria-pressed={follow}
+                title={t("Third person")}
+                onClick={() => setFollow(true)}
+              >
+                <PersonStanding />
+              </button>
+              <button
+                aria-pressed={!follow}
+                title={t("First person")}
+                onClick={() => setFollow(false)}
+              >
+                <Eye />
+              </button>
+            </div>
+          )}
           <button
             className="float sideView"
             onClick={() => controls.current?.changeSide(!outside)}
@@ -167,7 +189,9 @@ export default function Scene({
           error
             ? "WebGL is unavailable on this device. Switch to 2D."
             : walk
-              ? "Drag to look around · WASD or arrow keys to move"
+              ? window.matchMedia("(pointer: coarse)").matches
+                ? "Drag to turn · Hold arrows to walk"
+                : "Drag to turn · WASD to walk · Q / E to turn"
               : "Drag to orbit · Scroll to zoom",
         )}
       </span>
