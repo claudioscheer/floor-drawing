@@ -1,3 +1,4 @@
+import files from "./model-files.json";
 import { layoutTarget, normalizeRequest } from "./layout";
 import { Tokenizer } from "@huggingface/tokenizers";
 import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
@@ -5,15 +6,38 @@ import wasm from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 
 env.wasm.numThreads = 1;
 env.wasm.wasmPaths = { wasm: new URL(wasm, self.location.href).href };
+type FileName = keyof typeof files;
+let bytes = 0;
+let total =
+  Object.values(files).reduce((sum, f) => sum + f.bytes, 0) -
+  files["encoder.onnx"].bytes -
+  files["step.onnx"].bytes;
+let last = 0;
 async function load() {
-  async function file(path: string) {
-    const response = await fetch("/model/" + path);
+  async function file(path: FileName) {
+    const response = await fetch(
+      "/model/" + path + "?v=" + files[path].digest.slice(0, 16),
+    );
     if (
       !response.ok ||
       response.headers.get("content-type")?.includes("text/html")
     )
       throw Error("Missing " + path);
-    return response;
+    if (!response.body) throw Error("Empty " + path);
+    return new Response(
+      response.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            bytes += chunk.byteLength;
+            if (performance.now() - last > 250 || bytes === total) {
+              last = performance.now();
+              self.postMessage({ status: "progress", bytes, total });
+            }
+            controller.enqueue(chunk);
+          },
+        }),
+      ),
+    );
   }
   const task = await (await file("task.json")).json();
   const tokenizer = new Tokenizer(
@@ -24,7 +48,7 @@ async function load() {
   const scales = new Float32Array(
     await (await file("scale.bin")).arrayBuffer(),
   );
-  const session = async (name: string) =>
+  const session = async (name: FileName) =>
     InferenceSession.create(await (await file(name)).arrayBuffer(), {
       executionProviders: ["wasm"],
     });
@@ -69,6 +93,8 @@ async function load() {
       )
         return JSON.stringify({ intent, confidence });
     }
+    if (!original)
+      total += files["encoder.onnx"].bytes + files["step.onnx"].bytes;
     original ??= Promise.all([session("encoder.onnx"), session("step.onnx")]);
     const [encoder, decoder] = await original;
     const { memory } = await encoder.run({ embeddings });

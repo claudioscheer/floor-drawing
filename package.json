@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run",
-    "test:e2e": "node tests/e2e/prototype.mjs && node tests/e2e/building.mjs",
+    "test:e2e": "node tests/e2e/prototype.mjs && node tests/e2e/building.mjs && node tests/e2e/safety.mjs",
     "test:model": "node tests/e2e/model-stress.mjs && node tests/e2e/model-session.mjs",
     "test:all": "npm run test && npm run test:e2e && npm run test:model",
     "corpus:build": "NODE_OPTIONS='--disable-warning=ExperimentalWarning' tsx corpus/build.ts",
@@ -20,16 +20,20 @@
     "model:export": "nlu/.venv/bin/python nlu/export_browser.py && if [ -f nlu/output/edits/forma-trained.zip ]; then npm run model:install-edits; fi",
     "model:prepare-edits": "nlu/.venv/bin/python nlu/colab_edits.py prepare",
     "model:install-edits": "nlu/.venv/bin/python nlu/export_edits.py nlu/output/edits/forma-trained.zip",
-    "model:evaluate-edits": "nlu/.venv/bin/python nlu/evaluate_edits.py"
+    "model:evaluate-edits": "nlu/.venv/bin/python nlu/evaluate_edits.py",
+    "build:release": "node scripts/model.mjs && npm run build && node scripts/model.mjs dist/model",
+    "model:pin": "node scripts/model.mjs public/model --pin"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@huggingface/tokenizers": "^0.2.0",
+    "idb": "^8.0.4",
     "lucide-react": "^1.91.0",
     "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.185.1",
+    "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

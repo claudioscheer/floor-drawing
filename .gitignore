@@ -2,9 +2,8 @@ node_modules/
 tests/output/
 .DS_Store
 .playwright-mcp/
-package-lock.json
 
-# Local env overrides (defaults work with docker-compose)
+# Local API and database settings
 .env
 
 # Prisma generated client (npm run db:generate / postinstall)

@@ -17,6 +17,7 @@ import {
   Copy,
   PenLine,
   Undo2,
+  History,
   FolderOpen,
   Layers,
   Maximize,
@@ -24,7 +25,8 @@ import {
   ArrowRight,
   X,
   Image,
-  LogIn,
+  UserRound,
+  Download,
 } from "lucide-react";
 import { area, samples } from "./plan";
 import { Drawing } from "./Drawing";
@@ -34,6 +36,13 @@ import type { Project } from "@fp/types";
 import "@fontsource-variable/dm-sans";
 import "./style.css";
 
+import {
+  AccountPanel,
+  ImportButton,
+  SafetyNotice,
+  VersionHistory,
+} from "./AccountPanel";
+import { backup } from "./documents";
 const examples = samples();
 const tabs = ["All projects", "Favorites", "Archived", "Trash"];
 const choices = ["Last edited", "Name", "Largest area"];
@@ -106,7 +115,7 @@ function Gallery() {
         ? fmt.format(-Math.floor(n / 60), "hour")
         : fmt.format(-Math.floor(n / 1440), "day");
   }
-  const { projects, change, add, open, saved } = useWorkspace();
+  const { projects, change, add, open, account, clientId } = useWorkspace();
   const [tab, T] = useState(0),
     [templates, A] = useState(false),
     [query, Q] = useState(""),
@@ -179,28 +188,36 @@ function Gallery() {
           </nav>
           <div className="grow" />
           <Language />
-          <button title={t("Help")} onClick={() => D("help")}>
+          <button className="help" title={t("Help")} onClick={() => D("help")}>
             <CircleHelp size={21} />
           </button>
           <span className="divider" />
           <button
-            className="avatar"
-            title={t("Guest profile")}
+            className={account || !clientId ? "avatar" : "signIn"}
+            title={t(account ? "Account" : "Guest profile")}
             onClick={() => D("account")}
           >
-            JD
+            {account ? (
+              account.email.slice(0, 2).toUpperCase()
+            ) : (
+              <>
+                <UserRound />
+                {clientId && <span>{t("Sign in")}</span>}
+              </>
+            )}
           </button>
         </div>
       </header>
       <main className="wrap">
         <div className="row heading">
           <h1>{t(templates ? "Templates" : "My projects")}</h1>
+          <ImportButton />
           <button className="primary" onClick={() => add()}>
             <Plus size={19} />
             {t("New project")}
           </button>
         </div>
-        {!saved && <p>{t("Changes will only last for this session.")}</p>}
+
         <div className="actions">
           {!templates && (
             <div className="tabs">
@@ -295,24 +312,30 @@ function Gallery() {
             };
             return (
               <article key={p.id} className={menu === p.id ? "raised" : ""}>
-                <button
-                  className="open"
-                  aria-label={
-                    t(templates ? "Use" : tab === 3 ? "Restore" : "Open") +
-                    " " +
-                    label(p.name)
-                  }
-                  onClick={() =>
-                    templates
-                      ? add(p)
-                      : tab === 3
-                        ? update({ status: "active" })
-                        : open(p.id)
-                  }
-                >
+                <div className="open">
                   <Cover p={p} />
                   <div className="caption">
-                    <h3>{label(p.name)}</h3>
+                    <h2>
+                      <button
+                        className="openProject"
+                        aria-label={
+                          t(
+                            templates ? "Use" : tab === 3 ? "Restore" : "Open",
+                          ) +
+                          " " +
+                          label(p.name)
+                        }
+                        onClick={() =>
+                          templates
+                            ? add(p)
+                            : tab === 3
+                              ? update({ status: "active" })
+                              : open(p.id)
+                        }
+                      >
+                        {label(p.name)}
+                      </button>
+                    </h2>
                     <div className="facts">
                       <Maximize />
                       {area(p)} m² <i />
@@ -327,7 +350,7 @@ function Gallery() {
                       )}
                     </div>
                   </div>
-                </button>
+                </div>
                 {!templates && (
                   <>
                     <button
@@ -370,6 +393,26 @@ function Gallery() {
                                 <Copy />
                                 {t("Duplicate")}
                               </button>
+                              <button
+                                onClick={() => {
+                                  backup([p]);
+                                  M("");
+                                }}
+                              >
+                                <Download />
+                                {t("Download project")}
+                              </button>
+                              {account && (
+                                <button
+                                  onClick={() => {
+                                    D("versions/" + p.id);
+                                    M("");
+                                  }}
+                                >
+                                  <History />
+                                  {t("Version history")}
+                                </button>
+                              )}
                               {p.cover >= 0 && !p.edited && (
                                 <button
                                   onClick={() =>
@@ -432,15 +475,21 @@ function Gallery() {
                         : "No projects yet",
               )}
             </h2>
-            <button
-              onClick={() => {
-                T(0);
-                Q("");
-                A(false);
-              }}
-            >
-              {t("View all projects")}
-            </button>
+            {account && !tab && !query && !templates ? (
+              <button onClick={() => D("account")}>
+                {t("Copy guest projects")}
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  T(0);
+                  Q("");
+                  A(false);
+                }}
+              >
+                {t("View all projects")}
+              </button>
+            )}
           </div>
         )}
       </main>
@@ -474,13 +523,21 @@ function Gallery() {
           <p>{t("Projects are saved in this browser.")}</p>
         </Dialog>
       )}
+      {account && modal.startsWith("versions/") && (
+        <Dialog title={t("Version history")} close={() => D("")}>
+          <VersionHistory
+            owner={account.id}
+            id={modal.slice(9)}
+            close={() => D("")}
+          />
+        </Dialog>
+      )}
       {modal === "account" && (
-        <Dialog title={t("Guest workspace")} close={() => D("")}>
-          <p>{t("Projects are saved in this browser.")}</p>
-          <button onClick={() => D("")}>
-            <LogIn />
-            {t("Continue as guest")}
-          </button>
+        <Dialog
+          title={t(account ? "Account" : "Guest workspace")}
+          close={() => D("")}
+        >
+          <AccountPanel close={() => D("")} />
         </Dialog>
       )}
       {import.meta.env.DEV && (
@@ -525,9 +582,19 @@ function Gallery() {
   );
 }
 function App() {
+  const ready = useWorkspace((s) => s.ready);
+  const writing = useWorkspace((s) => !s.saved && !s.failed);
   const p = useWorkspace((s) => s.projects.find((p) => p.id === s.id));
+  if (!ready)
+    return (
+      <div className="start" role="status">
+        Forma
+      </div>
+    );
   return (
     <>
+      {writing && <span hidden data-writing />}
+      <SafetyNotice />
       <svg width="0" height="0" style={{ position: "absolute" }}>
         <defs>
           <pattern

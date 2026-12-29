@@ -18,6 +18,28 @@ function ask(q: string, intent: string, f: Floor = floor, s?: Selection) {
     ?.edit;
 }
 describe("Orca regressions", () => {
+  it("interprets mesa using the destination and respects explicit dimensions", () => {
+    const kitchen = ask(
+      "Crea una cocina con una mesa y cuatro sillas",
+      "addRoom",
+      empty(),
+    );
+    expect(kitchen?.next.items.map((i) => i.kind)).toEqual([
+      "Dining table",
+      "Chair",
+      "Chair",
+      "Chair",
+      "Chair",
+    ]);
+    expect(
+      ask("Crie um escritório com uma mesa", "addRoom", empty())?.next.items[0]
+        .kind,
+    ).toBe("Desk");
+    expect(
+      ask("Add a bedroom 2.70 m wide and 3.70 m deep", "addRoom", empty())?.next
+        .rooms[0],
+    ).toMatchObject({ w: 270, h: 370 });
+  });
   it("reconciles only an exact catalog match when the decoder questions a room selection", () => {
     const raw = JSON.stringify({
       outcome: "clarify",

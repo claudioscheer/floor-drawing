@@ -1,3 +1,4 @@
+import { floors as persistedFloors } from "./database.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -21,13 +22,7 @@ const button = (name) =>
   page.getByRole("button", { name, exact: true }).click();
 const title = (name) => page.getByTitle(name, { exact: true }).click();
 const floorButton = page.locator(".floors>button").first();
-const read = () =>
-  page.evaluate(
-    () =>
-      JSON.parse(localStorage.getItem("forma.prototype.v1")).find((p) =>
-        location.pathname.endsWith(p.id),
-      ).floors,
-  );
+const read = () => persistedFloors(page);
 async function ask(q, expected, apply = true) {
   const before = await read();
   const field = page.getByLabel("Describe a change");
@@ -60,7 +55,7 @@ async function ask(q, expected, apply = true) {
 mkdirSync("tests/output", { recursive: true });
 try {
   await page.goto(new URL("?variant=detail", base).href);
-  const detail = page.locator("article h3");
+  const detail = page.locator("article h2");
   const first = await detail.textContent();
   await button("Next");
   assert.notEqual(await detail.textContent(), first);
@@ -84,13 +79,13 @@ try {
   await title("Sort projects");
   await button("Name");
   assert.equal(
-    await page.locator("article h3").first().textContent(),
+    await page.locator("article h2").first().textContent(),
     "Brooklyn Studio",
   );
   await title("Sort projects");
   await button("Largest area");
   assert.equal(
-    await page.locator("article h3").first().textContent(),
+    await page.locator("article h2").first().textContent(),
     "Willow House",
   );
   await title("Grid view");
@@ -401,12 +396,7 @@ try {
     ],
   }));
   async function loadLevels() {
-    await page.evaluate((levels) => {
-      const key = "forma.prototype.v1";
-      const projects = JSON.parse(localStorage.getItem(key));
-      projects.find((p) => location.pathname.endsWith(p.id)).floors = levels;
-      localStorage.setItem(key, JSON.stringify(projects));
-    }, levels);
+    await persistedFloors(page, undefined, levels);
     await page.reload();
   }
   await loadLevels();
@@ -561,6 +551,7 @@ try {
   assert.equal((await read())[0].items[0].angle, 0);
   await title("Redo");
   await page.reload();
+  await page.getByLabel("Project name").waitFor();
   assert.deepEqual(await read(), turned);
   await button("Walk");
   await canvas.waitFor();

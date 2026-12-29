@@ -1,3 +1,4 @@
+import { floors } from "./database.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
@@ -14,13 +15,7 @@ async function ask(q) {
   await input.fill(q);
   await input.press("Enter");
 }
-const snapshot = () =>
-  page.evaluate(
-    () =>
-      JSON.parse(localStorage.getItem("forma.prototype.v1")).find(
-        (p) => p.name === "Willow House",
-      ).floors,
-  );
+const snapshot = () => floors(page, "Willow House");
 try {
   await page.goto(base);
   await button("Open Willow House");
@@ -28,7 +23,7 @@ try {
   await sofa.click();
 
   // Interrupt only the first model download. Retry with the real file.
-  await page.route("**/model/task.json", (route) => route.abort(), {
+  await page.route("**/model/task.json?*", (route) => route.abort(), {
     times: 1,
   });
   await ask("move 16 cm left");
@@ -42,14 +37,14 @@ try {
     release = resolve;
   });
   await page.route(
-    "**/model/edits.onnx",
+    "**/model/edits.onnx?*",
     async (route) => {
       await hold;
       await route.continue();
     },
     { times: 1 },
   );
-  const download = page.waitForRequest("**/model/edits.onnx");
+  const download = page.waitForRequest("**/model/edits.onnx?*");
   await ask("move 40 cm left");
   await download;
   await page.locator("[data-opening=window]").first().click();

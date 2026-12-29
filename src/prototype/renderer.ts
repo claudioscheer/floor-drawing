@@ -37,7 +37,10 @@ export function renderBuilding(
   view: BuildingView,
 ) {
   const walk = view === "Walk";
-  const renderer = new T.WebGLRenderer({ antialias: true });
+  const renderer = new T.WebGLRenderer({
+    antialias: true,
+    preserveDrawingBuffer: true,
+  });
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(walk ? 68 : 33, 1, 1, 30000);
   scene.background = new T.Color(walk ? "#dbeced" : "#eeeae2");

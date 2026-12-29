@@ -33,6 +33,21 @@ const furniture: Record<string, string> = {
   Counter: "counters?|bancadas?|encimeras?",
   "TV unit": "tv (?:units?|stands?)|racks? de tv|muebles? de tv",
 };
+// In a kitchen or dining room, an unqualified mesa is a dining table.
+function catalogFor(room?: string) {
+  if (
+    !room ||
+    !["Kitchen", "Dining room"].includes(
+      listed(normalizeRequest(room), rooms)?.[0] ?? "",
+    )
+  )
+    return furniture;
+  return {
+    ...furniture,
+    Desk: "desks?|escrivaninhas?|escritorios?",
+    "Dining table": furniture["Dining table"] + "|mesas?(?! de )",
+  };
+}
 const defaults: Record<string, string[]> = {
   Bedroom: ["Bed", "Nightstand", "Nightstand", "Wardrobe"],
   Office: ["Desk", "Chair", "Plant"],
@@ -136,7 +151,7 @@ export function requestedItems(q: string, floor: Floor, selected?: Room) {
   }
   const names = listed(
     q.replace(polite, "").replace(createVerb, ""),
-    furniture,
+    catalogFor(room?.name),
     true,
   );
   return names?.length ? { names, room } : undefined;
@@ -184,7 +199,11 @@ export function normalizeRequest(text: string) {
   return text
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(
+      /^(\s*(?:add|create)\b.*?)\b(\d+(?:[.,]\d+)?\s*(?:m|cm))\s+wide\s+and\s+(\d+(?:[.,]\d+)?\s*(?:m|cm))\s+deep\b/,
+      "$1$2 by $3",
+    );
 }
 
 const listSeparator =
@@ -289,7 +308,7 @@ export function layout(
                 "",
               )
             : list,
-          furniture,
+          catalogFor(types[0]),
           true,
         );
   if (

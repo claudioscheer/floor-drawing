@@ -101,3 +101,16 @@ export type WalkCamera = Point & {
   angle: number;
   distance: number;
 };
+
+/** A browser revision and its last acknowledged server revision. */
+export type Draft = {
+  owner: string;
+  project: Project;
+  version: string;
+  base: number;
+  dirty: boolean;
+};
+/** Internal account ID and display label from a verified Google session. */
+export type Account = { id: string; email: string };
+/** A private project as returned by the sync service. */
+export type Remote = { project: Project; revision: number; mutation: string };

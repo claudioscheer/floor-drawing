@@ -1,3 +1,4 @@
+import { floors } from "./database.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -17,13 +18,7 @@ page.on("request", (r) => {
   )
     errors.push(r.method() + " " + r.url());
 });
-const read = () =>
-  page.evaluate(
-    () =>
-      JSON.parse(localStorage.getItem("forma.prototype.v1")).find((p) =>
-        location.pathname.endsWith(p.id),
-      ).floors,
-  );
+const read = () => floors(page);
 const button = (name) =>
   page.getByRole("button", { name, exact: true }).click();
 const target = {

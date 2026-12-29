@@ -4,6 +4,86 @@ import { Globe2 } from "lucide-react";
 import type { Locale } from "@fp/types";
 const words: Record<string, [string, string]> = {
   ...roomNames,
+  "Version history": ["Histórico de versões", "Historial de versiones"],
+  "Restore as copy": ["Restaurar cópia", "Restaurar copia"],
+  "Load more": ["Ver mais", "Ver más"],
+  "Could not load version history.": [
+    "Não foi possível carregar as versões.",
+    "No se pudieron cargar las versiones.",
+  ],
+  "No synced versions yet.": [
+    "Ainda não há versões sincronizadas.",
+    "Aún no hay versiones sincronizadas.",
+  ],
+  "Sign in": ["Entrar", "Iniciar sesión"],
+  "Sign in with Google": ["Entrar com o Google", "Iniciar sesión con Google"],
+  "Sign out": ["Sair", "Cerrar sesión"],
+  Account: ["Conta", "Cuenta"],
+  "Syncing…": ["Sincronizando…", "Sincronizando…"],
+  "Loading…": ["Carregando…", "Cargando…"],
+  "Saving…": ["Salvando…", "Guardando…"],
+  Synced: ["Sincronizado", "Sincronizado"],
+  "Sync now": ["Sincronizar agora", "Sincronizar ahora"],
+  "Retry sync": ["Tentar sincronizar de novo", "Reintentar sincronización"],
+  "Try again": ["Tentar novamente", "Volver a intentar"],
+  "Download project": ["Baixar projeto", "Descargar proyecto"],
+  "Download original": ["Baixar original", "Descargar original"],
+  "Back up all projects": [
+    "Baixar cópia de todos os projetos",
+    "Descargar copia de todos los proyectos",
+  ],
+  "Import project": ["Importar projeto", "Importar proyecto"],
+  "Invalid project file.": [
+    "Arquivo de projeto inválido.",
+    "Archivo de proyecto no válido.",
+  ],
+  "Copy guest projects": [
+    "Copiar projetos de visitante",
+    "Copiar proyectos de invitado",
+  ],
+  "Copy selected": ["Copiar selecionados", "Copiar seleccionados"],
+  "Choose which projects to copy to this account. Originals stay on this device.":
+    [
+      "Escolha quais projetos copiar para esta conta. Os originais ficam neste dispositivo.",
+      "Elige qué proyectos copiar a esta cuenta. Los originales se quedan en este dispositivo.",
+    ],
+  "Sign-in failed. Try again.": [
+    "Não foi possível entrar. Tente novamente.",
+    "No se pudo iniciar sesión. Vuelve a intentarlo.",
+  ],
+  "Sign-in is unavailable. You can still work on this device.": [
+    "O login está indisponível. Você pode continuar neste dispositivo.",
+    "El inicio de sesión no está disponible. Puedes seguir en este dispositivo.",
+  ],
+  "Could not sign out. Check your connection and retry.": [
+    "Não foi possível sair. Confira a conexão e tente de novo.",
+    "No se pudo cerrar la sesión. Comprueba la conexión y vuelve a intentarlo.",
+  ],
+  "Unsaved changes. Download a backup before leaving.": [
+    "Há alterações não salvas. Baixe uma cópia antes de sair.",
+    "Hay cambios sin guardar. Descarga una copia antes de salir.",
+  ],
+  "Some drafts could not be read. The original data is preserved.": [
+    "Não foi possível ler alguns rascunhos. Os dados originais foram mantidos.",
+    "No se pudieron leer algunos borradores. Se conservaron los datos originales.",
+  ],
+  "Saved on this device. Cloud sync pending.": [
+    "Salvo neste dispositivo. Sincronização pendente.",
+    "Guardado en este dispositivo. Sincronización pendiente.",
+  ],
+  "Your session changed. Download your work before reloading.": [
+    "Sua sessão mudou. Baixe seu trabalho antes de recarregar.",
+    "Tu sesión cambió. Descarga tu trabajo antes de recargar.",
+  ],
+  "Both versions were kept. Review the conflict copy in Projects.": [
+    "Mantivemos as duas versões. Confira a cópia em Projetos.",
+    "Se guardaron las dos versiones. Revisa la copia en Proyectos.",
+  ],
+  "Another tab or device changed this project. Your next edit will save a separate copy.":
+    [
+      "Outra aba ou dispositivo alterou o projeto. A próxima edição será salva em uma cópia.",
+      "Otra pestaña o dispositivo cambió el proyecto. Tu próxima edición se guardará en una copia.",
+    ],
   Previous: ["Anterior", "Anterior"],
   Next: ["Próximo", "Siguiente"],
   Projects: ["Projetos", "Proyectos"],

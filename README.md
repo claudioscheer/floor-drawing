@@ -3,11 +3,45 @@
 Forma is an interactive home design prototype on the `rewrite` branch. Run it with Node.js 24 and npm.
 
 ```sh
-npm install
+npm ci
 npm run prototype
 ```
 
 Open [Forma](http://localhost:8765/). Projects save in this browser for this origin. Clearing site data removes local changes. The original application and database migrations remain on `main`.
+
+## Keeping projects safe
+
+Guest projects stay in IndexedDB on the current browser origin. The first visit imports valid drafts from `forma.prototype.v1` and leaves the original record alone. If recovery is incomplete, use **Download original**. Use **Download project** or **Back up all projects** to save an editable file. **Import project** creates new copies. Back up before clearing site data.
+
+Sign in from the gallery to open your private workspace. Choose **Account → Copy guest projects** to transfer selected projects from the same origin. Originals stay in the guest gallery. Edits save locally first. Keep the page open until you see **Synced** before switching devices. If two devices change the same project, look for the conflict copy in Projects. Under a project’s menu, **Version history → Restore as copy** creates a new project from an earlier server revision.
+
+The account service is optional. Guest mode works without it. Sign-out revokes the server session. Local copies remain in the browser profile for synchronization. Use separate browser profiles on shared computers and clear site data after confirming all changes have synced. An offline editor can keep working while open. Reopening a private workspace requires an active server session.
+
+## Running Google sign-in locally
+
+Use Go 1.26.1 or later and PostgreSQL 16. Create a dedicated empty database with a user that can create tables. For a local Docker database, set a unique random password first.
+
+```sh
+export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+docker run -d --name forma-db -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_USER=forma -e POSTGRES_PASSWORD \
+  -v forma-data:/var/lib/postgresql/data postgres:16-alpine
+cp -n .env.example .env
+chmod 600 .env
+```
+
+Set the database password in the ignored `.env`. Use a [Google Web client](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid) with the JavaScript origins `http://localhost:8765` and `http://127.0.0.1:8765`. Enter only its public client ID in `GOOGLE_CLIENT_ID`. The API validates the Google credential and issues a seven-day session. See [Google’s verification guide](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token).
+
+```sh
+set -a
+. ./.env
+set +a
+(cd server && go run .)
+```
+
+Start or restart Vite in a second terminal. Vite forwards `/api/` to `FORMA_API`. Use the same origin each time. For deployment, register a separate production client, set `FORMA_ORIGIN` to the exact HTTPS origin, use a private database with TLS, and proxy `/api/` to the Go service on the same origin. Serve only `dist/` publicly. Configure database backups, retention, rate limits and monitoring before launch.
+
+Run `cd server && go test ./...` for request checks. For integration tests, point `FORMA_TEST_DATABASE_URL` at a separate disposable PostgreSQL database. After building the frontend and installing Playwright Chromium, run `FORMA_BROWSER_TEST=1 go test -count=1 ./...` from `server/`. Only the tests substitute the Google identity provider. Verify a real sign-in separately in each deployment.
 
 ## Try the editor
 
@@ -43,7 +77,7 @@ The office request creates one room named **Oficina** with a plant. A language a
 
 ### Rebuild or retrain
 
-Git ignores checkpoints and browser assets. If you have the packaged `forma-browser.zip`, extract it into `public/` so that `public/model/task.json` exists, then restart Vite or rebuild.
+Git ignores checkpoints and browser assets. If you have the packaged `forma-browser.zip`, extract it into `public/` so that `public/model/task.json` exists, then restart Vite or rebuild. Run `npm run build:release` to verify the pinned SHA-256 digests of all eight source and packaged files. The regular build still supports a manual editor without model assets. After evaluating and approving a replacement checkpoint, use `npm run model:pin` and review the manifest change.
 
 To reproduce the export from checkpoints, put the original checkpoint in `nlu/output/structure/` and the Colab result in `nlu/output/edits/forma-trained.zip`. With the existing Python environment and PyTorch installed, run the following before starting Vite or running the browser tests.
 
@@ -65,11 +99,11 @@ The A100 checkpoint classified 98.20% of the held-out synthetic requests correct
 
 Rooms are rectangular. A new room can include a door and a window when space allows. New floors can be empty, furnished or built from a list of rooms in a row. The assistant uses catalog furniture and a bounded search for clear space. It can decline a request if it cannot find a placement. Heights affect the 3D view. Openings slide along their wall.
 
-Straight stairs link adjacent levels. Elevators share a shaft across floors. In the elevator properties, choose which levels it serves. Floor numbering starts at zero for the ground floor. The 3D view stacks each story above its tallest room with a 20 cm slab. The separated view adds space between stories for inspection only.
+Straight and L-shaped stairs link adjacent levels. Elevators share a shaft across floors. In the elevator properties, choose which levels it serves. Floor numbering starts at zero for the ground floor. The 3D view stacks each story above its tallest room with a 20 cm slab. The separated view adds space between stories for inspection only.
 
 In **Walk**, drag to look around and move with WASD, the arrow keys or the on-screen arrows. Walk onto the low end of a staircase to go up or the high end to go down. The destination buttons also take you directly to a staircase or elevator and start the trip. Elevators pass through intermediate levels without opening at skipped stops. Use **Go outside** for a street-level view and **Go inside** to return to the ground floor. The floor menu lets you jump to any story, including one with no connection.
 
-Print opens the browser’s print dialog for the current view. The [design brief](docs/redesign.md) covers later work including Google sign-in, cloud storage, additional stair shapes and export formats.
+Print opens the browser’s print dialog for the current view. The [design brief](docs/redesign.md) covers later work including link sharing, irregular rooms and additional export formats.
 
 ## Verification
 

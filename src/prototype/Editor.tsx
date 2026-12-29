@@ -1,5 +1,7 @@
 import { connect, connector, linkedFloors, obstructed } from "./connections";
-import { placeItems, footprint, inside } from "./placement";
+import { backup } from "./documents";
+import { Download } from "lucide-react";
+import { invalidPosition, placeItems, footprint, inside } from "./placement";
 import { lazy, Suspense, useState, useRef, type PointerEvent } from "react";
 import {
   ArrowLeft,
@@ -76,6 +78,10 @@ export function Editor({ p }: { p: Project }) {
     future,
     history,
     saved,
+    account,
+    cloudPending,
+    syncing,
+    failed,
   } = useWorkspace();
   const { t, label, number, locale } = useLanguage();
   const sequence = useRef(0);
@@ -136,6 +142,21 @@ export function Editor({ p }: { p: Project }) {
       : "No clear space across these floors.";
   }
   function edit(next: Floor, add = false) {
+    if (
+      !add &&
+      next.items.some((i) => {
+        const before = f.items.find((old) => old.id === i.id);
+        return (
+          before &&
+          before !== i &&
+          !connector(i) &&
+          invalidPosition(f, before, i)
+        );
+      })
+    ) {
+      N("That would cross a wall or another item. Choose a smaller change.");
+      return false;
+    }
     const ok = commit(next, add);
     if (!ok) N(clearanceMessage(next));
     return ok;
@@ -406,8 +427,13 @@ export function Editor({ p }: { p: Project }) {
     N("");
     report(undefined);
     try {
-      const result = await predict(sourceFor(selected, q), () => {
-        if (current === sequence.current) status("Running locally…");
+      const result = await predict(sourceFor(selected, q), (progress) => {
+        if (current === sequence.current)
+          status(
+            progress
+              ? t("Loading model…") + " " + progress
+              : "Running locally…",
+          );
       });
       if (current !== sequence.current) return;
       if (
@@ -584,7 +610,21 @@ export function Editor({ p }: { p: Project }) {
               e.target.value = name;
             }}
           />
-          <small>{t(saved ? "Saved locally" : "Unsaved")}</small>
+          <small>
+            {t(
+              failed
+                ? "Unsaved"
+                : !saved
+                  ? "Saving…"
+                  : !account
+                    ? "Saved locally"
+                    : syncing
+                      ? "Syncing…"
+                      : cloudPending
+                        ? "Saved locally"
+                        : "Synced",
+            )}
+          </small>
           <div className="segment">
             {["2D", "3D", "Walk"].map((v) => (
               <button
@@ -615,6 +655,9 @@ export function Editor({ p }: { p: Project }) {
           >
             <Redo2 />
           </button>
+          <button title={t("Download project")} onClick={() => backup([p])}>
+            <Download />
+          </button>
           <button
             className="control"
             title={t("Print current view")}
@@ -625,7 +668,7 @@ export function Editor({ p }: { p: Project }) {
           </button>
         </div>
       </header>
-      <div className="workspace">
+      <div className="workspace" role="main">
         {mode === "2D" ? (
           <>
             <div

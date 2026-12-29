@@ -1,0 +1,34 @@
+{
+  "task.json": {
+    "bytes": 362,
+    "digest": "487be070192de730f819dd410c895ee47a4122e42a8da57f419344605b26a1da"
+  },
+  "tokenizer.json": {
+    "bytes": 16350016,
+    "digest": "0128c721cc0ee2719573eec741ba7e7d9d7f80af13c5876bb1805246dec1cfe6"
+  },
+  "tokenizer_config.json": {
+    "bytes": 2722,
+    "digest": "a2ac440bd54e6474762202166370f2b4f4774ebb0e41ca126a690bf652689c4e"
+  },
+  "tokens.bin": {
+    "bytes": 128057344,
+    "digest": "9e0cfa3ce2e8c61d0e4bb62aea390aa199edccc85d6f3a41f2bcfca4d90d4535"
+  },
+  "scale.bin": {
+    "bytes": 1000448,
+    "digest": "ec1c4555ce7efbf6e007f58709e42d65d05a2d5d539a5151b648f2fc4ebe94d9"
+  },
+  "edits.onnx": {
+    "bytes": 19383313,
+    "digest": "5444f21223c39da751c2917d8ff56f8be4641a6b8fc0dac7fe9d6770a884d937"
+  },
+  "encoder.onnx": {
+    "bytes": 22559173,
+    "digest": "81068194f3419372c8581d2064efbc0d101ca87f582677d091da9d40410d25db"
+  },
+  "step.onnx": {
+    "bytes": 151782808,
+    "digest": "f32d094f444df86ca626983d51cc6e308ae2de61660b74a8b9770156c220a071"
+  }
+}
