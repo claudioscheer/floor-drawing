@@ -130,7 +130,7 @@ function decode(
   const measured = q
     .replace(/(\d(?:cm|m)?)\s*[x×]\s*(?=\d)/g, "$1 x ")
     .replace(
-      /(\d+(?:\.\d+)?)\s*(?:x|by|por)\s*(\d+(?:\.\d+)?)\s*(cm|m)\b/g,
+      /(\d+(?:\.\d+)?)\s*(?:x|by|por)\s*(\d+(?:\.\d+)?)\s*(cm|m|metros?|metres?|meters?|centimeters?|centimetros?|centimetres?)\b/g,
       "$1 $3 x $2 $3",
     );
   const sizes: number[] = [];

@@ -7,7 +7,13 @@ import type { Floor, Item, Opening, Room } from "@fp/types";
 import { bounds, walls } from "./plan";
 import type { ReactNode } from "react";
 
-function labelPosition(r: Room, floor: Floor) {
+function labelPosition(r: Room, floor: Floor, height: number) {
+  const scale = Math.min(1, r.w / 194, r.h / (height + 12));
+  const w = 182 * scale,
+    h = height * scale;
+  const place = (x: number, y: number) =>
+    `translate(${x} ${y}) scale(${scale})`;
+
   const obstacles = floor.items.filter((i) => i.kind !== "Rug").map(footprint);
   for (const [a, b] of [
     [0.5, 0.5],
@@ -28,20 +34,85 @@ function labelPosition(r: Room, floor: Floor) {
     const x = r.x + r.w * a,
       y = r.y + r.h * b;
     if (
-      x - 91 < r.x ||
-      x + 91 > r.x + r.w ||
-      y - 34 < r.y ||
-      y + 30 > r.y + r.h
+      x - w / 2 < r.x ||
+      x + w / 2 > r.x + r.w ||
+      y - h / 2 < r.y ||
+      y + h / 2 > r.y + r.h
     )
       continue;
     if (
       !obstacles.some((o) =>
-        intersects(o, { x: x - 91, y: y - 34, w: 182, h: 64 }),
+        intersects(o, { x: x - w / 2, y: y - h / 2, w, h }),
       )
     )
-      return "translate(" + x + " " + y + ")";
+      return place(x, y);
   }
-  return "translate(" + (r.x + r.w / 2) + " " + (r.y + r.h / 2) + ")";
+  return place(r.x + r.w / 2, r.y + r.h / 2);
+}
+// Keep the full name available on hover and to assistive technology.
+function labelLines(name: string) {
+  const characters = Array.from(name);
+  if (characters.length <= 14) return [name];
+  const split = characters.slice(0, 19).lastIndexOf(" ");
+  const end = split > 0 ? split : 16;
+  const rest = Array.from(characters.slice(end).join("").trimStart());
+  return [
+    characters.slice(0, end).join(""),
+    rest.length > 18 ? rest.slice(0, 17).join("") + "…" : rest.join(""),
+  ];
+}
+
+function fitText(node: SVGTextElement | null) {
+  if (!node) return;
+  function fit(text: SVGTextElement) {
+    if (!text.isConnected) return;
+    text.removeAttribute("textLength");
+    if (text.getComputedTextLength() > 164)
+      text.setAttribute("textLength", "164");
+  }
+  fit(node);
+  if (document.fonts.status === "loading")
+    void document.fonts.ready.then(() => fit(node));
+}
+
+function RoomLabel({ room, floor }: { room: Room; floor: Floor }) {
+  const { label, number } = useLanguage();
+  const name = room.literalName ? room.name : label(room.name);
+  const lines = labelLines(name);
+  const height = lines.length === 1 ? 64 : 86;
+  return (
+    <g
+      className="roomname"
+      aria-label={name}
+      transform={labelPosition(room, floor, height)}
+    >
+      {lines.length > 1 && <title>{name}</title>}
+      <rect
+        x="-91"
+        width="182"
+        y={-height / 2}
+        height={height}
+        rx="9"
+        fill="#ffffffdf"
+      />
+      {lines.map((line, index) => (
+        <text
+          key={index + ":" + line}
+          fontSize={22}
+          fontWeight={700}
+          textAnchor="middle"
+          y={-height / 2 + 26 + index * 22}
+          lengthAdjust="spacingAndGlyphs"
+          ref={fitText}
+        >
+          {line}
+        </text>
+      ))}
+      <text textAnchor="middle" y={height / 2 - 14} fontSize="17">
+        {number((room.w * room.h) / 10000)} m²
+      </text>
+    </g>
+  );
 }
 /** A furniture symbol in local plan coordinates, cm. */
 export function SymbolView({ i }: { i: Item }) {
@@ -285,7 +356,7 @@ export function Drawing({
   selected?: string;
   children?: ReactNode;
 }) {
-  const { label, number, t } = useLanguage();
+  const { t } = useLanguage();
   const b = bounds(floor);
   const active = (r: Item | Room | Opening) => r.id === selected;
   return (
@@ -400,24 +471,7 @@ export function Drawing({
               height={r.h}
             />
           )}
-          {mode !== "Presentation" && (
-            <g className="roomname" transform={labelPosition(r, floor)}>
-              <rect
-                x="-91"
-                width="182"
-                y="-34"
-                height="64"
-                rx="9"
-                fill="#ffffffdf"
-              />
-              <text fontSize={22} fontWeight={700} textAnchor="middle" y="-7">
-                {(r.literalName ? r.name : label(r.name)).slice(0, 16)}
-              </text>
-              <text textAnchor="middle" y="17" fontSize="17">
-                {number(+((r.w * r.h) / 10000).toFixed(1))} m²
-              </text>
-            </g>
-          )}
+          {mode !== "Presentation" && <RoomLabel room={r} floor={floor} />}
         </g>
       ))}
       {children}

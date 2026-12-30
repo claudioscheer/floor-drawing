@@ -4,6 +4,11 @@ import { Globe2 } from "lucide-react";
 import type { Locale } from "@fp/types";
 const words: Record<string, [string, string]> = {
   ...roomNames,
+  "Account unavailable. Showing guest projects on this device.": [
+    "Conta indisponível. Estes são os projetos de visitante deste dispositivo.",
+    "Cuenta no disponible. Estos son los proyectos de invitado de este dispositivo.",
+  ],
+  "Retry connection": ["Tentar reconectar", "Volver a conectar"],
   "Version history": ["Histórico de versões", "Historial de versiones"],
   "Restore as copy": ["Restaurar cópia", "Restaurar copia"],
   "Load more": ["Ver mais", "Ver más"],
@@ -418,7 +423,13 @@ export function useLanguage() {
   }
   const number = (n: number) =>
     n.toLocaleString(locale, { maximumFractionDigits: 2, useGrouping: false });
-  return { locale, t, label, number };
+  // A project called "Kitchen" is a user title, even if it matches a catalog key.
+  function projectLabel(name: string): string {
+    if (name.endsWith(" copy"))
+      return projectLabel(name.slice(0, -5)) + " " + t("copy");
+    return name === "Untitled project" ? t(name) : name;
+  }
+  return { locale, t, label, number, projectLabel };
 }
 /** Persistent language picker for the gallery and the drawing workspace. */
 export function Language() {

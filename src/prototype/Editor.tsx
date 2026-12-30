@@ -83,7 +83,7 @@ export function Editor({ p }: { p: Project }) {
     syncing,
     failed,
   } = useWorkspace();
-  const { t, label, number, locale } = useLanguage();
+  const { t, label, number, locale, projectLabel } = useLanguage();
   const sequence = useRef(0);
   const [phase, status] = useState(""),
     [output, report] = useState<ModelResult & { rule?: boolean }>();
@@ -599,14 +599,16 @@ export function Editor({ p }: { p: Project }) {
           <input
             key={p.id + locale}
             aria-label={t("Project name")}
+            title={projectLabel(p.name)}
+            maxLength={4096}
             className="projectName"
-            defaultValue={label(p.name)}
+            defaultValue={projectLabel(p.name)}
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
             }}
             onBlur={(e) => {
               const name = e.target.value.trim() || p.name;
-              if (name !== label(p.name)) change({ ...p, name });
+              if (name !== projectLabel(p.name)) change({ ...p, name });
               e.target.value = name;
             }}
           />
@@ -903,7 +905,8 @@ export function Editor({ p }: { p: Project }) {
                   <label>
                     {t("Name")}
                     <input
-                      key={room.id + room.name}
+                      maxLength={4096}
+                      key={room.id + room.name + locale}
                       defaultValue={
                         room.literalName ? room.name : label(room.name)
                       }
@@ -920,7 +923,9 @@ export function Editor({ p }: { p: Project }) {
                           edit({
                             ...f,
                             rooms: f.rooms.map((r) =>
-                              r === room ? { ...r, name } : r,
+                              r === room
+                                ? { ...r, name, literalName: true }
+                                : r,
                             ),
                           });
                       }}

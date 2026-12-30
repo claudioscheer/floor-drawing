@@ -37,6 +37,12 @@ async function request(
 /** Probe the optional same-origin account service. A static preview still works offline. */
 export async function sessionInfo() {
   const res = await request("session");
+  // A standalone static host serves the app shell or a 404 for /api/session.
+  if (
+    res.status === 404 ||
+    (res.ok && res.headers.get("Content-Type")?.includes("text/html"))
+  )
+    return { account: null, clientId: "" };
   if (!res.ok || !res.headers.get("Content-Type")?.includes("application/json"))
     throw Error("No account service");
   return session.parse(await res.json());

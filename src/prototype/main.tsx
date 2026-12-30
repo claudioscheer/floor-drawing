@@ -103,7 +103,7 @@ function Dialog({
   );
 }
 function Gallery() {
-  const { locale, t, label } = useLanguage();
+  const { locale, t, projectLabel } = useLanguage();
   function since(p: Project) {
     const n = Math.floor((Date.now() - p.modified) / 60000);
     if (n < 1) return t("Just now");
@@ -136,7 +136,9 @@ function Gallery() {
             : p.status === (tab === 2 ? "archived" : "trash"),
         )
   )
-    .filter((p) => label(p.name).toLowerCase().includes(query.toLowerCase()))
+    .filter((p) =>
+      projectLabel(p.name).toLowerCase().includes(query.toLowerCase()),
+    )
     .sort((p, q) =>
       sort === 0
         ? q.modified - p.modified
@@ -323,7 +325,7 @@ function Gallery() {
                             templates ? "Use" : tab === 3 ? "Restore" : "Open",
                           ) +
                           " " +
-                          label(p.name)
+                          projectLabel(p.name)
                         }
                         onClick={() =>
                           templates
@@ -333,7 +335,7 @@ function Gallery() {
                               : open(p.id)
                         }
                       >
-                        {label(p.name)}
+                        {projectLabel(p.name)}
                       </button>
                     </h2>
                     <div className="facts">
@@ -366,7 +368,7 @@ function Gallery() {
                     </button>
                     <div className="pop more">
                       <button
-                        title={t("Options for") + " " + label(p.name)}
+                        title={t("Options for") + " " + projectLabel(p.name)}
                         onClick={() => toggle(p.id)}
                       >
                         <Ellipsis size={20} />
@@ -502,12 +504,19 @@ function Gallery() {
                 new FormData(e.currentTarget).get("name"),
               ).trim();
               if (name) {
-                change({ ...rename, name });
+                if (name !== projectLabel(rename.name))
+                  change({ ...rename, name });
                 D("");
               }
             }}
           >
-            <input name="name" autoFocus required defaultValue={rename.name} />
+            <input
+              name="name"
+              autoFocus
+              required
+              maxLength={4096}
+              defaultValue={projectLabel(rename.name)}
+            />
             <button className="primary">{t("Save")}</button>
           </form>
         </Dialog>

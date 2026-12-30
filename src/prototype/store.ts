@@ -21,6 +21,7 @@ interface Workspace {
   ready: boolean;
   account: Account | null;
   clientId: string;
+  accountUnavailable: boolean;
   syncing: boolean;
   cloudPending: boolean;
   syncFailed: boolean;
@@ -41,6 +42,7 @@ export const useWorkspace = create<Workspace>((set, get) => ({
   ready: false,
   account: null,
   clientId: "",
+  accountUnavailable: false,
   syncing: false,
   cloudPending: false,
   syncFailed: false,
@@ -338,7 +340,7 @@ async function start() {
     const { account, clientId } = await sessionInfo();
     update({ account, clientId });
   } catch {
-    /* The browser-only app does not require a server. */
+    update({ accountUnavailable: true });
   }
   await refresh();
   if (owner()) void sync();

@@ -18,6 +18,21 @@ function ask(q: string, intent: string, f: Floor = floor, s?: Selection) {
     ?.edit;
 }
 describe("Orca regressions", () => {
+  it("applies the shared unit to both room dimensions", () => {
+    for (const text of [
+      "Create a 3 by 4 meter office",
+      "Crie um escritório de 3 por 4 metros",
+      "Crea una oficina de 300 por 400 centímetros",
+    ]) {
+      expect(ask(text, "addRoom", empty())?.next.rooms[0]).toMatchObject({
+        w: 300,
+        h: 400,
+      });
+    }
+    expect(
+      ask("Create a 3 by 4 foot office", "addRoom", empty()),
+    ).toBeUndefined();
+  });
   it("interprets mesa using the destination and respects explicit dimensions", () => {
     const kitchen = ask(
       "Crea una cocina con una mesa y cuatro sillas",

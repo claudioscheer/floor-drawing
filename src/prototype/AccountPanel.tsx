@@ -16,7 +16,7 @@ import { useLanguage } from "./language";
 
 /** Select specific guest drafts to copy. Originals stay in the guest workspace. */
 function GuestCopies({ close }: { close: () => void }) {
-  const { t, label } = useLanguage();
+  const { t, projectLabel } = useLanguage();
   const [choices, setChoices] = useState<Project[]>();
   const [error, fail] = useState(false);
   const { importCopies } = useWorkspace();
@@ -65,7 +65,7 @@ function GuestCopies({ close }: { close: () => void }) {
           {choices.map((p) => (
             <label key={p.id}>
               <input type="checkbox" name="copy" value={p.id} />
-              {label(p.name)}
+              {projectLabel(p.name)}
             </label>
           ))}
           <button className="primary" type="submit">
@@ -215,13 +215,43 @@ export function ImportButton() {
 }
 /** Keep failures visible even where compact headers hide the normal save status. */
 export function SafetyNotice() {
-  const { failed, retry, damaged, warning, projects, syncFailed, syncing } =
-    useWorkspace();
+  const {
+    failed,
+    retry,
+    damaged,
+    warning,
+    projects,
+    syncFailed,
+    syncing,
+    accountUnavailable,
+    saved,
+  } = useWorkspace();
   const { t } = useLanguage();
-  if (!failed && !warning && damaged === undefined && (!syncFailed || syncing))
+  if (
+    !accountUnavailable &&
+    !failed &&
+    !warning &&
+    damaged === undefined &&
+    (!syncFailed || syncing)
+  )
     return null;
   return (
     <div className="safety" role="alert">
+      {accountUnavailable && !failed && (
+        <>
+          <span>
+            {t("Account unavailable. Showing guest projects on this device.")}
+          </span>
+          <button disabled={!saved} onClick={() => location.reload()}>
+            {t("Retry connection")}
+          </button>
+          <button
+            onClick={() => useWorkspace.setState({ accountUnavailable: false })}
+          >
+            {t("Continue as guest")}
+          </button>
+        </>
+      )}
       {failed && (
         <>
           <span>{t("Unsaved changes. Download a backup before leaving.")}</span>

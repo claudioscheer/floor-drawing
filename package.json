@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run",
-    "test:e2e": "node tests/e2e/prototype.mjs && node tests/e2e/building.mjs && node tests/e2e/safety.mjs",
+    "test:e2e": "node tests/e2e/prototype.mjs && node tests/e2e/building.mjs && node tests/e2e/safety.mjs && node tests/e2e/labels.mjs",
     "test:model": "node tests/e2e/model-stress.mjs && node tests/e2e/model-session.mjs",
     "test:all": "npm run test && npm run test:e2e && npm run test:model",
     "corpus:build": "NODE_OPTIONS='--disable-warning=ExperimentalWarning' tsx corpus/build.ts",

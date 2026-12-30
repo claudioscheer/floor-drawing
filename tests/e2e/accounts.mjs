@@ -49,6 +49,16 @@ try {
   await title(a, "Synced");
   await back(a);
   assert.equal(await a.locator("article").count(), 1);
+  await a.route("**/api/session", (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+  await a.reload();
+  await title(a, "Account unavailable. Showing guest projects on this device.");
+  await a.getByTitle("Guest profile").waitFor();
+  await click(a, "Retry connection");
+  await a.getByTitle("Account", { exact: true }).waitFor();
+  await title(a, "Willow House");
+  assert.equal(await a.locator("article").count(), 1);
   const b = await device();
   await click(b, "Open Willow House");
   await b.context().setOffline(true);

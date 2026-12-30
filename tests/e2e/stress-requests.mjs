@@ -285,6 +285,11 @@ export const extra = [
   ["room", "set ceiling height to 219cm", null],
   [
     "none",
+    "Create a 3 by 3 meter office with a desk, a chair and a plant",
+    { rooms: ["Office"], size: [300, 300], items: ["Desk", "Chair", "Plant"] },
+  ],
+  [
+    "none",
     "Can you add a 3 by 4 m office with a desk, a chair and a plant?",
     { rooms: ["Office"], size: [300, 400], items: ["Desk", "Chair", "Plant"] },
   ],
